@@ -285,6 +285,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[ ]` Match your library from another service by logging in to it\
 `[x]` A switch to keep Liquid glass's layout, the player and its buttons where they are, drawn without the glass\
 `[x]` Discord Rich Presence: what you play on your Discord profile, off until you turn it on (it signs in to Discord as you)\
+`[~]` A switch to hide what you play on Discord while the music is paused\
 `[ ]` Connect your devices over your Wi-Fi: a phone, watch, TV or tablet as the remote or the speaker, paired once, off until you turn it on *(after 0.14)*\
 `[x]` Podcasts from YouTube Music: shows and episodes in search and your library, each episode carrying on where you stopped, and kept out of your recommendations and your Recap *(after 0.14)* ([#354](https://github.com/ItzSkyeYT/InterTune/issues/354))\
 `[ ]` Paste or share a YouTube link to play it as a song and download it *(0.13.5)*\
@@ -307,7 +308,8 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[~]` InterTune's own screen on Chromecasts, with Google Home's Next button working\
 `[~]` Spatial audio for surround recordings, and Strength, Room and Ambience controls\
 `[~]` Similar artists in the Favourite artists mix\
-`[ ]` Tablets: settings in two panes, and the player as a side pane that can show lyrics *(in progress)* ([#140](https://github.com/ItzSkyeYT/InterTune/issues/140))\
+`[~]` Tablets on their side: lists two abreast, an album's, a playlist's or an artist's page beside its songs, settings in two panes, and the player beside its queue ([#140](https://github.com/ItzSkyeYT/InterTune/issues/140))\
+`[~]` Wake up to music: when the sleep timer stops the music at night, it starts again at the time you set, fading in over a minute\
 `[ ]` A look made for foldable and flip phones *(in progress)*\
 `[ ]` Play or shuffle the whole Quick picks row from its title\
 `[x]` Your own songs: an artist or genre with & or a comma in its name stays whole\
