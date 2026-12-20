@@ -24,7 +24,7 @@ import kotlin.math.floor
  */
 object DeviceCard {
     /** Put before the id, so the hash is the card's own and matches no other use of the id. */
-    const val SALT = "InterTune card 1\n"
+    const val SALT = "SanfaLyra card 1\n"
 
     /** The art's height and the dark band's under it, in card widths: a card of 5 by 7. */
     const val ART = 1.19

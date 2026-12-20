@@ -459,12 +459,12 @@ class CastSession(
      */
     private class StayAwake(context: Context) {
         private val wake = context.getSystemService<PowerManager>()
-            ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "InterTune:cast")
+            ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SanfaLyra:cast")
             ?.apply { setReferenceCounted(false) }
 
         @Suppress("DEPRECATION") // FULL_LOW_LATENCY is API 29; this is what ExoPlayer uses too.
         private val wifi = context.applicationContext.getSystemService<WifiManager>()
-            ?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "InterTune:cast")
+            ?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "SanfaLyra:cast")
             ?.apply { setReferenceCounted(false) }
 
         /** Takes both, or renews them; the wake lock ends by itself after [HOLD_MS] if never renewed. */

@@ -124,36 +124,34 @@ fun AboutScreen(
             .fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // A fork's build is not InterTune, and says so in place of InterTune's name and logo (FORKS.md).
-        if (BuiltInKeys.official) {
-            Image(
-                painter = painterResource(R.drawable.launcher_monochrome),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onBackground, BlendMode.SrcIn),
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceColorAtElevation(NavigationBarDefaults.Elevation))
-                    .clickable { }
-            )
+        // SanfaLyra fork identity + GPL-3.0 attribution to InterTune and OuterTune (FORKS.md).
+        Image(
+            painter = painterResource(R.drawable.launcher_monochrome),
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onBackground, BlendMode.SrcIn),
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceColorAtElevation(NavigationBarDefaults.Elevation))
+                .clickable { }
+        )
 
-            Row(
-                verticalAlignment = Alignment.Top,
-            ) {
-                Text(
-                    // Was hardcoded, so the rebrand's string sweep never reached it.
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
-                )
-            }
-        } else {
+        Row(
+            verticalAlignment = Alignment.Top,
+        ) {
             Text(
-                text = stringResource(R.string.unofficial_build),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.error,
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+            )
+        }
+        if (!BuiltInKeys.official) {
+            Text(
+                text = "Based on InterTune & OuterTune (GPL-3.0)",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 2.dp)
             )
         }
 

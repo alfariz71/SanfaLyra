@@ -27,6 +27,8 @@ val LivingSmoothingKey = floatPreferencesKey("livingBlurSmoothing")
 /** What it is coloured from: a LivingColours. */
 val LivingColoursKey = stringPreferencesKey("livingBlurColours")
 val PlayerLiquidGlassKey = booleanPreferencesKey("playerLiquidGlass")
+val PlayerVideoModeKey = booleanPreferencesKey("playerVideoMode")
+val PlayerVideoQualityKey = stringPreferencesKey("playerVideoQuality")
 val DarkModeKey = stringPreferencesKey("darkMode")
 val PureBlackKey = booleanPreferencesKey("pureBlack")
 /** The Animations switch, on by default: off, nothing in the app animates (Animations). */

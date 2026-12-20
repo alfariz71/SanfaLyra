@@ -85,6 +85,7 @@ fun Thumbnail(
     customMediaMetadata: MediaMetadata? = null,
     /** Shown in the small player; passed on to [Lyrics]. */
     smallWindow: Boolean = false,
+    applyStatusBarsPadding: Boolean = true,
     /**
      * Extra bottom room to leave clear under the lyrics view's close/more row. Callers whose
      * layout already reserves space for the collapsed queue sheet around the whole Thumbnail
@@ -138,7 +139,7 @@ fun Thumbnail(
             exit = ThumbnailExit,
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
+                .then(if (applyStatusBarsPadding) Modifier.statusBarsPadding() else Modifier)
         ) {
 
             // In the two-pane landscape player the artwork shares the width with the controls, so

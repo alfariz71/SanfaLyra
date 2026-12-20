@@ -22,7 +22,7 @@ object DevBadge {
     const val PUBLIC_KEY = "b09ba3abe3af12452a2c02e16dbe39421d14f9a8e9f9a185050e464ea798a45c"
 
     /** What a proof signs, apart from the room's tag and the sender: these proofs, and nothing else the key may sign. */
-    private const val DOMAIN = "intertune/together/dev/"
+    private const val DOMAIN = "sanfalyra/together/dev/"
 
     private val HEX_64 = Regex("[0-9a-f]{64}")
     private val HEX_128 = Regex("[0-9a-f]{128}")

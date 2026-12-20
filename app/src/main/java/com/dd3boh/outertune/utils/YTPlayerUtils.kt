@@ -32,6 +32,7 @@ import com.zionhuang.innertube.AddressPolicy
 import com.zionhuang.innertube.NewPipeUtils
 import com.zionhuang.innertube.PlayerAnswers
 import com.zionhuang.innertube.YouTube
+import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.models.YouTubeClient
 import com.zionhuang.innertube.models.YouTubeClient.Companion.ANDROID
 import com.dd3boh.outertune.constants.PlaybackAuthMode
@@ -1009,6 +1010,232 @@ object YTPlayerUtils {
             t = t.cause
         }
         return false
+    }
+
+    class AudioOnlyTrackException : Exception("No music video is available for this track — YouTube Music only provides an audio stream.")
+
+    data class VideoVariant(
+        val height: Int,
+        val qualityLabel: String,
+        val streamUrl: String,
+    )
+
+    data class VideoStreamInfo(
+        val videoId: String,
+        val streamUrl: String,
+        val userAgent: String,
+        val hasOwnAudio: Boolean,
+        val syncedWithMainAudio: Boolean,
+        val aspectRatio: Float,
+        val qualityLabel: String? = null,
+        val currentHeight: Int = 0,
+        val variants: List<VideoVariant> = emptyList(),
+        val audioStreamUrl: String? = null,
+    )
+
+    /**
+     * Resolves a playable YouTube video stream for [videoId] capped near [maxHeight].
+     *
+     * When the track is an album audio-only entry (`MUSIC_VIDEO_TYPE_ATV`), searches YouTube Music
+     * for its Official Music Video counterpart. If none exists, fails with [AudioOnlyTrackException]
+     * rather than playing a static cover-art video.
+     */
+    suspend fun resolveVideoStream(
+        videoId: String,
+        title: String,
+        artist: String,
+        durationSeconds: Int?,
+        maxHeight: Int = 480,
+    ): Result<VideoStreamInfo> = runCatchingCancellable {
+        val initialClients = listOf(
+            YouTubeClient.VISIONOS,
+            YouTubeClient.VISIONOS_1_04,
+            YouTubeClient.ANDROID_VR_NO_AUTH,
+            YouTubeClient.IOS,
+        )
+        var initialClient: YouTubeClient? = null
+        var initialResponse: PlayerResponse? = null
+        for (client in initialClients) {
+            val res = playerOverBestFamily(remember = client == YouTubeClient.VISIONOS) { policy ->
+                YouTube.player(videoId, client = client, hlOverride = "en", addressPolicy = policy)
+            }.getOrNull() ?: continue
+            StreamCheck.visitorDataToAdopt(YouTube.visitorData, res.responseContext?.visitorData)?.let { found ->
+                YouTube.visitorData = found
+                onVisitorDataFound?.invoke(found)
+            }
+            if (res.playabilityStatus.status == "OK") {
+                initialClient = client
+                initialResponse = res
+                break
+            }
+        }
+
+        val musicVideoType = initialResponse?.videoDetails?.musicVideoType
+        if (musicVideoType == "MUSIC_VIDEO_TYPE_ATV") {
+            if (title.isNotBlank()) {
+                val query = listOf(title, artist).filter { it.isNotBlank() }.joinToString(" ")
+                val omv = YouTube.search(query, YouTube.SearchFilter.FILTER_VIDEO).getOrNull()
+                    ?.items
+                    ?.filterIsInstance<SongItem>()
+                    ?.firstOrNull { it.id != videoId }
+                if (omv != null) {
+                    val sameTimeline = durationSeconds != null &&
+                        omv.duration != null &&
+                        kotlin.math.abs(durationSeconds - omv.duration!!) <= 4
+                    pickValidatedVideo(
+                        targetId = omv.id,
+                        preferMuxed = !sameTimeline,
+                        syncedWithMainAudio = sameTimeline,
+                        maxHeight = maxHeight,
+                        preloadedClient = null,
+                        preloadedResponse = null,
+                    )?.let { return@runCatchingCancellable it }
+                }
+            }
+            throw AudioOnlyTrackException()
+        }
+
+        pickValidatedVideo(
+            targetId = videoId,
+            preferMuxed = false,
+            syncedWithMainAudio = true,
+            maxHeight = maxHeight,
+            preloadedClient = initialClient,
+            preloadedResponse = initialResponse,
+        ) ?: error("No playable video stream available")
+    }
+
+    private fun sortVideoFormats(
+        formats: List<PlayerResponse.StreamingData.Format>,
+        maxHeight: Int,
+    ): List<PlayerResponse.StreamingData.Format> {
+        val preferLowest = maxHeight <= 240
+        return formats.sortedWith(
+            // Hardware-friendly H.264 MP4 first to avoid software decode stutter & slow keyframe seeks
+            compareByDescending<PlayerResponse.StreamingData.Format> {
+                it.mimeType.startsWith("video/mp4") && it.mimeType.contains("avc1", ignoreCase = true)
+            }
+                .thenByDescending { it.mimeType.startsWith("video/mp4") }
+                .thenByDescending {
+                    val h = it.height ?: 0
+                    if (preferLowest) h > 0 else h in 144..maxHeight
+                }
+                .thenByDescending {
+                    val h = it.height ?: 0
+                    if (preferLowest) -h
+                    else if (h <= maxHeight) h else maxHeight - (h - maxHeight)
+                }
+                .thenBy { it.fps ?: 30 }
+        )
+    }
+
+    private suspend fun pickValidatedVideo(
+        targetId: String,
+        preferMuxed: Boolean,
+        syncedWithMainAudio: Boolean,
+        maxHeight: Int,
+        preloadedClient: YouTubeClient?,
+        preloadedResponse: PlayerResponse?,
+    ): VideoStreamInfo? {
+        val clients = listOf(
+            YouTubeClient.VISIONOS,
+            YouTubeClient.VISIONOS_1_04,
+            YouTubeClient.IOS,
+            YouTubeClient.ANDROID_VR_NO_AUTH,
+        )
+        for (client in clients) {
+            val response = if (client === preloadedClient && preloadedResponse != null) {
+                preloadedResponse
+            } else {
+                playerOverBestFamily(remember = client == YouTubeClient.VISIONOS) { policy ->
+                    YouTube.player(targetId, client = client, hlOverride = "en", addressPolicy = policy)
+                }.getOrNull()
+            } ?: continue
+            if (response.playabilityStatus.status != "OK") continue
+            val streaming = response.streamingData ?: continue
+
+            val muxed = sortVideoFormats(
+                streaming.formats.orEmpty()
+                    .filter { it.mimeType.startsWith("video/mp4") || it.mimeType.startsWith("video/") },
+                maxHeight = maxHeight,
+            )
+
+            val adaptiveVideo = sortVideoFormats(
+                streaming.adaptiveFormats
+                    .filter { !it.isAudio && it.mimeType.startsWith("video/") },
+                maxHeight = maxHeight,
+            )
+
+            // VISIONOS/IOS serve 0 muxed streams: allow adaptive video + companion audio when preferMuxed is set
+            val candidates = if (preferMuxed) (muxed + adaptiveVideo) else (adaptiveVideo + muxed)
+            val skipHeadProbe = client == YouTubeClient.VISIONOS || client == YouTubeClient.VISIONOS_1_04
+            for (fmt in candidates.take(3)) {
+                val directUrl = fmt.url?.takeIf { it.isNotBlank() }
+                val url = directUrl ?: findUrlOrNull(fmt, targetId) ?: continue
+                val ok = if (skipHeadProbe && directUrl != null) {
+                    true
+                } else {
+                    val status = streamStatus(url)
+                    status != null && status in 200..299
+                }
+                if (ok) {
+                    val w = fmt.width ?: 16
+                    val h = fmt.height ?: 9
+                    val ratio = if (w > 0 && h > 0) (w.toFloat() / h.toFloat()).coerceIn(0.5f, 2.5f) else (16f / 9f)
+                    val isMuxedFmt = muxed.any { it.itag == fmt.itag }
+                    val needsCompanionAudio = preferMuxed && !isMuxedFmt
+                    val companionAudioUrl = if (needsCompanionAudio) {
+                        streaming.adaptiveFormats
+                            .filter { it.isAudio }
+                            .sortedWith(
+                                compareByDescending<PlayerResponse.StreamingData.Format> { it.mimeType.startsWith("audio/mp4") }
+                                    .thenByDescending { it.bitrate }
+                            )
+                            .firstNotNullOfOrNull { aFmt -> aFmt.url?.takeIf { it.isNotBlank() } ?: findUrlOrNull(aFmt, targetId) }
+                    } else null
+
+                    val hasOwnAudio = preferMuxed && (isMuxedFmt || companionAudioUrl != null)
+                    val chosenHeight = fmt.height ?: 0
+                    val chosenLabel = fmt.qualityLabel ?: fmt.height?.let { "${it}p" } ?: "${chosenHeight}p"
+
+                    val variantPool = if (isMuxedFmt && adaptiveVideo.isEmpty()) muxed else adaptiveVideo
+                    val variants = variantPool
+                        .filter { (it.height ?: 0) > 0 }
+                        .groupBy { it.height!! }
+                        .toSortedMap()
+                        .mapNotNull { (vh, fmts) ->
+                            val bestForHeight = fmts.firstOrNull {
+                                it.mimeType.startsWith("video/mp4") && it.mimeType.contains("avc1", ignoreCase = true)
+                            } ?: fmts.firstOrNull {
+                                it.mimeType.startsWith("video/mp4")
+                            } ?: fmts.firstOrNull() ?: return@mapNotNull null
+                            val vUrl = if (bestForHeight.itag == fmt.itag) url
+                            else bestForHeight.url?.takeIf { it.isNotBlank() } ?: findUrlOrNull(bestForHeight, targetId)
+                            vUrl?.let { resolved ->
+                                VideoVariant(
+                                    height = vh,
+                                    qualityLabel = "${vh}p",
+                                    streamUrl = resolved,
+                                )
+                            }
+                        }
+
+                    return VideoStreamInfo(
+                        videoId = targetId,
+                        streamUrl = url,
+                        userAgent = client.userAgent,
+                        hasOwnAudio = hasOwnAudio,
+                        syncedWithMainAudio = syncedWithMainAudio || !hasOwnAudio,
+                        aspectRatio = ratio,
+                        qualityLabel = chosenLabel,
+                        currentHeight = chosenHeight,
+                        variants = variants,
+                        audioStreamUrl = companionAudioUrl,
+                    )
+                }
+            }
+        }
+        return null
     }
 
     data class PlaybackData(

@@ -18,8 +18,8 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
@@ -35,8 +35,74 @@ import com.google.material.color.hct.Hct
 import com.google.material.color.scheme.SchemeTonalSpot
 import com.google.material.color.score.Score
 
-// TODO: support for custom accent
-val DefaultThemeColor = Color(0xFFED5564)
+// SanfaLyra SS2 Monochrome-Slate Palette (#FFFFFF, #08080A, #18191D, #7A7D85, #C4C7CE)
+val SanfaPureWhite = Color(0xFFFFFFFF)
+val SanfaObsidian = Color(0xFF08080A)
+val SanfaDarkSlate = Color(0xFF18191D)
+val SanfaCoolGray = Color(0xFF7A7D85)
+val SanfaSilverFrost = Color(0xFFC4C7CE)
+
+val DefaultThemeColor = SanfaCoolGray
+
+private val SanfaLyraDarkColorScheme = darkColorScheme(
+    primary = SanfaPureWhite,
+    onPrimary = SanfaObsidian,
+    primaryContainer = SanfaSilverFrost,
+    onPrimaryContainer = SanfaObsidian,
+    inversePrimary = SanfaCoolGray,
+    secondary = SanfaSilverFrost,
+    onSecondary = SanfaObsidian,
+    secondaryContainer = SanfaDarkSlate,
+    onSecondaryContainer = SanfaPureWhite,
+    tertiary = SanfaCoolGray,
+    onTertiary = SanfaPureWhite,
+    tertiaryContainer = Color(0xFF23252B),
+    onTertiaryContainer = SanfaSilverFrost,
+    background = SanfaObsidian,
+    onBackground = SanfaPureWhite,
+    surface = SanfaObsidian,
+    onSurface = SanfaPureWhite,
+    surfaceVariant = SanfaDarkSlate,
+    onSurfaceVariant = SanfaCoolGray,
+    surfaceTint = SanfaSilverFrost,
+    inverseSurface = SanfaSilverFrost,
+    inverseOnSurface = SanfaObsidian,
+    outline = SanfaCoolGray,
+    outlineVariant = Color(0xFF2A2C33),
+    surfaceBright = Color(0xFF24262C),
+    surfaceDim = SanfaObsidian,
+    surfaceContainerLowest = SanfaObsidian,
+    surfaceContainerLow = Color(0xFF101114),
+    surfaceContainer = SanfaDarkSlate,
+    surfaceContainerHigh = Color(0xFF202228),
+    surfaceContainerHighest = Color(0xFF2A2D34),
+)
+
+private val SanfaLyraLightColorScheme = lightColorScheme(
+    primary = SanfaObsidian,
+    onPrimary = SanfaPureWhite,
+    primaryContainer = SanfaSilverFrost,
+    onPrimaryContainer = SanfaObsidian,
+    secondary = SanfaCoolGray,
+    onSecondary = SanfaPureWhite,
+    secondaryContainer = Color(0xFFE6E8EC),
+    onSecondaryContainer = SanfaObsidian,
+    tertiary = SanfaDarkSlate,
+    onTertiary = SanfaPureWhite,
+    background = Color(0xFFF6F7F9),
+    onBackground = SanfaObsidian,
+    surface = Color(0xFFF6F7F9),
+    onSurface = SanfaObsidian,
+    surfaceVariant = Color(0xFFE6E8EC),
+    onSurfaceVariant = SanfaCoolGray,
+    outline = SanfaCoolGray,
+    outlineVariant = SanfaSilverFrost,
+    surfaceContainerLowest = SanfaPureWhite,
+    surfaceContainerLow = Color(0xFFF1F2F5),
+    surfaceContainer = Color(0xFFE9EBEE),
+    surfaceContainerHigh = Color(0xFFE0E2E7),
+    surfaceContainerHighest = Color(0xFFD6D9DF),
+)
 
 @Composable
 fun OuterTuneTheme(
@@ -47,25 +113,21 @@ fun OuterTuneTheme(
     themeColor: Color = DefaultThemeColor,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = remember(darkTheme, pureBlack, themeColor) {
-       if (themeColor == DefaultThemeColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val systemTheme = if (darkTheme) {
-                dynamicDarkColorScheme(context).pureBlack(pureBlack)
+    val colorScheme = remember(darkTheme, pureBlack, themeColor, highContrastCompat) {
+       if (themeColor == DefaultThemeColor) {
+            val baseTheme = if (darkTheme) {
+                SanfaLyraDarkColorScheme.pureBlack(pureBlack)
             } else {
-                dynamicLightColorScheme(context)
+                SanfaLyraLightColorScheme
             }
 
-
-            // when high contrast mode Android collapses all accent colours into (more or less) one shade. We use
-            // secondaryContainer and onSecondaryContainer weirdly in several places in terms of theming so just replace
-            // those with shades that make sense
             if (highContrastCompat) {
-                systemTheme.copy(
-                    secondaryContainer = systemTheme.surfaceContainerHigh,
-                    onSecondaryContainer = systemTheme.secondary,
+                baseTheme.copy(
+                    secondaryContainer = baseTheme.surfaceContainerHigh,
+                    onSecondaryContainer = baseTheme.secondary,
                 )
             } else {
-                systemTheme
+                baseTheme
             }
         } else {
             val source = Hct.fromInt(themeColor.toArgb())

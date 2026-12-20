@@ -81,7 +81,7 @@ fun RecommendationsDataSettings(
         } else {
             val stamp = java.time.LocalDateTime.now()
                 .format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))
-            exportEngineLauncher.launch("InterTune_engine_$stamp.json")
+            exportEngineLauncher.launch("SanfaLyra_engine_$stamp.json")
         }
     }
 

@@ -55,7 +55,7 @@ data class PhoneState(
         append("; battery saver ").append(if (batterySaver) "on" else "off")
         batteryUse?.let { append(", Battery use ").append(it) }
         backgroundRestricted?.let { append(", ").append(if (it) "restricted in the background" else "not restricted in the background") }
-        optimisationExempt?.let { append(", battery optimisation ").append(if (it) "off for InterTune" else "on for InterTune") }
+        optimisationExempt?.let { append(", battery optimisation ").append(if (it) "off for SanfaLyra" else "on for SanfaLyra") }
     }
 
     companion object {

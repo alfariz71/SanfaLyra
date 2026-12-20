@@ -18,7 +18,7 @@ package com.dd3boh.outertune.playback.downloadManager
  */
 object PartialFiles {
     /** Ends the name of a file being written. No brackets: a name's "[id]" says which song a file is. */
-    const val SUFFIX = ".intertune-part"
+    const val SUFFIX = ".sanfalyra-part"
 
     /** The type it is made with: a provider keeps the name as it is given for this one, and adds no extension. */
     const val MIME_TYPE = "application/octet-stream"

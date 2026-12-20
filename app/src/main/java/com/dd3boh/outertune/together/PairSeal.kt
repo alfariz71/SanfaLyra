@@ -46,5 +46,5 @@ internal object PairSeal {
         Secp256k1.sharedX(mySecret, theirKeyHex.hexToBytes())
     }.getOrNull()?.let { SecretKeySpec(Secp256k1.sha256(it, AAD), "AES") }
 
-    private val AAD = "intertune/together/pair".toByteArray()
+    private val AAD = "sanfalyra/together/pair".toByteArray()
 }

@@ -1,3 +1,35 @@
+<div align="center">
+
+<img src="https://sanfalyra.vercel.app/icon-512.png" width="140" height="140" alt="SanfaLyra">
+
+# SanfaLyra
+
+<sub>Customized Android Fork of [InterTune](https://github.com/ItzSkyeYT/InterTune) &amp; [OuterTune](https://github.com/OuterTune/OuterTune)</sub>
+
+### YouTube Music, Synced Video Mode, Comments &amp; Listen Together on Android
+
+[![licence](https://img.shields.io/badge/licence-GPL--3.0-18191D?labelColor=08080A)](LICENSE)
+[![web](https://img.shields.io/badge/web-sanfalyra.vercel.app-FFFFFF?labelColor=18191D)](https://sanfalyra.vercel.app)
+
+</div>
+
+**SanfaLyra** is a customized open-source fork of [ItzSkyeYT/InterTune](https://github.com/ItzSkyeYT/InterTune) (which itself builds on [OuterTune](https://github.com/OuterTune/OuterTune) and [InnerTune](https://github.com/z-huang/InnerTune)), licensed under **GPL-3.0-only**.
+
+### What's Customized in SanfaLyra
+- **SanfaLyra Brand & Palette:** Custom Dark Slate & Obsidian color system (`#08080A`, `#18191D`, `#7A7D85`, `#C4C7CE`, `#FFFFFF`), Liquid Glass styling, adaptive launcher/notification icons, and custom `sanfalyra://` & `https://sanfalyra.vercel.app` deep links.
+- **Audio / Video Player Toggle:** Top segmented Audio | Video switcher (`VideoPlayerStage`) with quick tap-to-cycle resolution selector (`Lowest 144p-240p`, `360p`, `480p`, `720p`, `1080p`), disk segment caching, smooth A/V drift correction, and clear detection when a YouTube Music track is audio-only.
+- **YouTube Comments Support:** Read top-level comments and replies without logging in via `CommentsSheet`, and post/reply when signed in with your YouTube account.
+- **Vector SVG Icons Throughout:** Replaced emojis with crisp Material vector icons across player controls and dialogs.
+
+> **Upstream Notice & Transparency:** All core playback, Nostr Listen Together relays, audio engine, recommendation engine, song recognition, and base translations originate from InterTune, OuterTune, and InnerTune. Full original upstream documentation and credits are preserved below.
+
+---
+
+<details>
+<summary><b>Original Upstream InterTune README, Credits &amp; Attribution</b></summary>
+
+<br>
+
 > [!CAUTION]
 > From 2027, Google wants Android phones to install only apps from developers registered with it, even outside the Play Store. **[Keep Android Open](https://keepandroidopen.org/)**
 
@@ -415,4 +447,7 @@ The file headers say `GPL-3.0`, which SPDX deprecated because it does not say wh
 
 Copyright © 2024 z-huang/InnerTune<br>
 Copyright © 2025 OuterTune Project<br>
-Copyright © 2026 ItzSkyeYT
+Copyright © 2026 ItzSkyeYT<br>
+Customizations © 2026 SanfaLyra (alfariz71)
+
+</details>

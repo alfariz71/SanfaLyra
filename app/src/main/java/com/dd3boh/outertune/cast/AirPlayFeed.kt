@@ -267,7 +267,7 @@ class AirPlayFetch(
     companion object {
         private const val TAG = "AirPlayFetch"
         const val FRAME_BYTES = 4
-        const val USER_AGENT = "InterTune AirPlay"
+        const val USER_AGENT = "SanfaLyra AirPlay"
         private const val CONNECT_TIMEOUT_MS = 5_000
         private const val READ_TIMEOUT_MS = 60_000
         private const val READ_BYTES = 32 * 1024

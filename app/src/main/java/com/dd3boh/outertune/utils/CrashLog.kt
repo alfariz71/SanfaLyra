@@ -72,7 +72,7 @@ object CrashLog {
     }.getOrNull()
 
     private fun report(context: Context, thread: Thread, throwable: Throwable): String = buildString {
-        appendLine("InterTune ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}, ${BuildConfig.FLAVOR} ${BuildConfig.BUILD_TYPE})")
+        appendLine("SanfaLyra ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}, ${BuildConfig.FLAVOR} ${BuildConfig.BUILD_TYPE})")
         appendLine("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}")
         appendLine("Installed from: ${context.installedFrom()}")
         appendLine("ABIs: ${Build.SUPPORTED_ABIS.joinToString()}")

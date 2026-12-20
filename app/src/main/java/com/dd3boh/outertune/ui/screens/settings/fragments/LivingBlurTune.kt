@@ -147,7 +147,7 @@ fun LivingBlurTune(onClose: () -> Unit) {
     val (colours, onColours) = rememberEnumPreference(LivingColoursKey, LivingColours.MAIN)
     val glassIntensity by rememberPreference(PlayerGlassIntensityKey, 1f)
     // Glass only where the player has it (Ti-Die, #testers 21 Nov 2026: it was glass with Liquid glass off).
-    val liquidGlass by rememberPreference(PlayerLiquidGlassKey, defaultValue = false)
+    val liquidGlass by rememberPreference(PlayerLiquidGlassKey, defaultValue = true)
     val still = LocalGlassStill.current
     var barShown by rememberSaveable { mutableStateOf(true) }
     val queueTitle = stringResource(R.string.player_living_sample_queue)

@@ -66,7 +66,7 @@ class AirPlayLink(
     private val sockets: SocketFactory = SocketFactory.getDefault(),
     /** Binds a UDP socket to the Wi-Fi network before it is used (Network.bindSocket in the app). */
     private val bindUdp: (DatagramSocket) -> Unit = {},
-    private val userAgent: String = "InterTune",
+    private val userAgent: String = "SanfaLyra",
     private val latencyFrames: Int = AirPlay.LATENCY_FRAMES,
     private val clock: AirPlayClock = AirPlayClock(),
     private val pipeFrames: Int = PIPE_FRAMES,

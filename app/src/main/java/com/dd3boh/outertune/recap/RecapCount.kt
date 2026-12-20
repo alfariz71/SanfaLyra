@@ -22,7 +22,7 @@ object RecapCount {
 
     fun id(year: Int) = "recap-$year"
 
-    fun title(year: Int) = "InterTune Recap $year"
+    fun title(year: Int) = "SanfaLyra Recap $year"
 
     /** Everything the count sends, in the shape of a banner's first opening. */
     fun data(year: Int, version: String): Map<String, String> = linkedMapOf(

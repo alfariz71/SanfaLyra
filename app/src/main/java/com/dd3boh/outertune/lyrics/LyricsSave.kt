@@ -26,7 +26,7 @@ import java.io.OutputStream
  * person picked ([intoPicked]).
  */
 object LyricsSave {
-    const val FOLDER = "InterTune"
+    const val FOLDER = "SanfaLyra"
     const val TYPE_PICTURE = "image/png"
     const val TYPE_VIDEO = "video/mp4"
 

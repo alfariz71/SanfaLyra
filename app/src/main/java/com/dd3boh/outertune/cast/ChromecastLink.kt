@@ -81,7 +81,7 @@ class ChromecastLink(
     private val now: () -> Long = { System.nanoTime() / 1_000_000L },
     private val timing: Timing = Timing(),
     /** How the link introduces itself when it connects. */
-    private val userAgent: String = "InterTune",
+    private val userAgent: String = "SanfaLyra",
     /** The media players to open, in order: InterTune's own first when the build has one, Google's last. */
     private val receivers: List<String> = Chromecast.receivers(),
     /** The players devices would not open, shared by every link so a refusal is not waited for twice. */

@@ -429,6 +429,24 @@ enum class AudioQuality {
     AUTO, HIGH, LOW
 }
 
+enum class VideoQuality(val maxHeight: Int, val shortLabel: String) {
+    LOWEST(240, "Lowest"),
+    Q_360P(360, "360p"),
+    Q_480P(480, "480p"),
+    Q_720P(720, "720p"),
+    Q_1080P(1080, "1080p");
+
+    companion object {
+        fun forHeight(height: Int): VideoQuality = when {
+            height <= 240 -> LOWEST
+            height <= 360 -> Q_360P
+            height <= 480 -> Q_480P
+            height <= 720 -> Q_720P
+            else -> Q_1080P
+        }
+    }
+}
+
 /**
  * What a download is fetched at (Unreleased.DOWNLOAD_QUALITY), stored by name under
  * DownloadQualityKey. [SAME] follows Audio quality, as every download did before the setting; the

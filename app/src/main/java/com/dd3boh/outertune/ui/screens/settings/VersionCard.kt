@@ -164,7 +164,7 @@ object VersionCard {
     }
 
     /** Its name as a file, and as the share sheet shows it. */
-    fun title(design: DeviceCard.Design): String = "InterTune " + design.serial.removePrefix("No. ")
+    fun title(design: DeviceCard.Design): String = "SanfaLyra " + design.serial.removePrefix("No. ")
 
     /**
      * The card as a picture, [DeviceCard.WIDTH] by [DeviceCard.HEIGHT], its corners cut round and
@@ -227,7 +227,7 @@ object VersionCard {
             icon.draw(canvas)
         }
         val wordsLeft = pad + mark + 0.024f * width
-        canvas.drawText("InterTune", wordsLeft, nameBaseline, name)
+        canvas.drawText("SanfaLyra", wordsLeft, nameBaseline, name)
         canvas.drawText(found, wordsLeft, dayBaseline, day)
         val code = design.serial.removePrefix("No. ")
         val codeLeft = width - pad - number.measureText(code)

@@ -128,7 +128,7 @@ internal class FlacFileEncoder(override val file: File, private val tags: SongTa
 
     private fun vorbisComments(): ByteArray {
         val comments = tags.vorbisComments(withPicture = false).map { it.toByteArray(Charsets.UTF_8) }
-        val vendor = "InterTune".toByteArray(Charsets.UTF_8)
+        val vendor = "SanfaLyra".toByteArray(Charsets.UTF_8)
         val buffer = ByteBuffer.allocate(8 + vendor.size + comments.sumOf { 4 + it.size }).order(ByteOrder.LITTLE_ENDIAN)
         buffer.putInt(vendor.size).put(vendor).putInt(comments.size)
         for (c in comments) buffer.putInt(c.size).put(c)

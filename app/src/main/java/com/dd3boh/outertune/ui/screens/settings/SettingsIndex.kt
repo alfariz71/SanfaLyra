@@ -156,6 +156,7 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     SettingEntry(Tour.ROUTE_PLAYER, R.string.auto_load_more),
     SettingEntry(Tour.ROUTE_PLAYER, R.string.seek_increment, words = listOf(R.string.search_words_seek)),
     SettingEntry(Tour.ROUTE_PLAYER, R.string.audio_quality, words = listOf(R.string.search_words_audio_quality)),
+    SettingEntry(Tour.ROUTE_PLAYER, R.string.video_quality, words = listOf(R.string.search_words_audio_quality)),
     SettingEntry(Tour.ROUTE_BATTERY, R.string.battery_use, words = listOf(R.string.battery_use_full, R.string.battery_use_balanced, R.string.battery_use_saver, R.string.search_words_battery_use), there = Unreleased.BATTERY_MODES),
     SettingEntry(Tour.ROUTE_BATTERY, R.string.battery_follow_phone, R.string.battery_follow_phone_description, under = R.string.battery_use, there = Unreleased.BATTERY_MODES),
     SettingEntry(Tour.ROUTE_PLAYER, R.string.adaptive_queue, words = listOf(R.string.search_words_radio)),
@@ -557,7 +558,7 @@ internal class SettingsSearchIndex(
     entries: List<SettingEntry>,
     categories: List<SettingsCategory>,
     text: (Int) -> String,
-    appName: String = "InterTune",
+    appName: String = "SanfaLyra",
 ) {
     private class Item(val entry: SettingEntry?, val route: String, val title: String, val place: String, val searchable: Searchable)
 
@@ -635,7 +636,7 @@ internal class SettingsSearchIndex(
 
     companion object {
         /** In the app's language now, under [appName] where a title names the app. */
-        fun of(text: (Int) -> String, engine: Boolean = Unreleased.ENGINE, appName: String = "InterTune") =
+        fun of(text: (Int) -> String, engine: Boolean = Unreleased.ENGINE, appName: String = "SanfaLyra") =
             SettingsSearchIndex(SETTINGS_INDEX, settingsGroups(engine).flatten(), text, appName)
     }
 }

@@ -240,7 +240,7 @@ fun CrashReportDialog() {
                 TextButton(
                     onClick = {
                         context.getSystemService(ClipboardManager::class.java)
-                            ?.setPrimaryClip(ClipData.newPlainText("InterTune crash", text))
+                            ?.setPrimaryClip(ClipData.newPlainText("SanfaLyra crash", text))
                         // Android 13 and later show their own confirmation for every copy.
                         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                             Toaster.show(context, R.string.crash_report_copied, Toast.LENGTH_SHORT)

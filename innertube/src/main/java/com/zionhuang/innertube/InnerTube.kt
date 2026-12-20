@@ -18,6 +18,8 @@ import io.ktor.serialization.kotlinx.json.*
 import io.ktor.util.encodeBase64
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.net.Proxy
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
@@ -51,7 +53,14 @@ class InnerTube {
      * refused, while search and Home worked (Val, 4 Nov 2026).
      */
     val accountId: String?
-        get() = dataSyncId?.takeIf { it.isNotBlank() && "SAPISID" in cookieMap }
+        get() = dataSyncId?.takeIf { it.isNotBlank() && hasAuthCookie() }
+
+    fun hasAuthCookie(): Boolean =
+        !cookie.isNullOrBlank() && (
+            "SAPISID" in cookieMap ||
+                "__Secure-3PAPISID" in cookieMap ||
+                "__Secure-1PAPISID" in cookieMap
+            )
 
     var proxy: Proxy? = null
         set(value) {
@@ -801,7 +810,98 @@ class InnerTube {
         )
     }
 
+    private fun HttpRequestBuilder.ytWebClient(setLogin: Boolean) {
+        val client = YouTubeClient.WEB
+        if (NetworkPatience.weak) {
+            timeout {
+                connectTimeoutMillis = NetworkPatience.connectTimeoutMs()
+                socketTimeoutMillis = NetworkPatience.socketTimeoutMs()
+                requestTimeoutMillis = NetworkPatience.requestTimeoutMs()
+            }
+        }
+        contentType(ContentType.Application.Json)
+        headers {
+            append("X-Goog-Api-Format-Version", "1")
+            append("X-YouTube-Client-Name", client.clientId)
+            append("X-YouTube-Client-Version", client.clientVersion)
+            append("Origin", ORIGIN_YOUTUBE)
+            append("X-Origin", ORIGIN_YOUTUBE)
+            append("Referer", "$ORIGIN_YOUTUBE/")
+            visitorData?.let { append("X-Goog-Visitor-Id", it) }
+            if (setLogin) {
+                cookie?.let { rawCookie ->
+                    append("cookie", rawCookie)
+                    val sapisid = cookieMap["SAPISID"]
+                        ?: cookieMap["__Secure-3PAPISID"]
+                        ?: cookieMap["__Secure-1PAPISID"]
+                        ?: return@let
+                    val currentTime = System.currentTimeMillis() / 1000
+                    val sapisidHash = sha1("$currentTime $sapisid $ORIGIN_YOUTUBE")
+                    append(
+                        "Authorization",
+                        "SAPISIDHASH ${currentTime}_${sapisidHash} SAPISID1PHASH ${currentTime}_${sapisidHash} SAPISID3PHASH ${currentTime}_${sapisidHash}"
+                    )
+                }
+            }
+        }
+        userAgent(client.userAgent)
+        parameter("prettyPrint", false)
+    }
+
+    private fun webContext(setLogin: Boolean) =
+        YouTubeClient.WEB.copy(loginSupported = setLogin)
+            .toContext(locale, visitorData, if (setLogin) accountId else null)
+
+    suspend fun youtubeNext(
+        videoId: String? = null,
+        continuation: String? = null,
+        setLogin: Boolean = false,
+    ) = httpClient.post(YouTubeClient.API_URL_YOUTUBE + "next") {
+        ytWebClient(setLogin = setLogin)
+        setBody(
+            NextBody(
+                context = webContext(setLogin),
+                videoId = videoId,
+                playlistId = null,
+                playlistSetVideoId = null,
+                index = null,
+                params = null,
+                continuation = continuation,
+            )
+        )
+    }
+
+    suspend fun createComment(
+        createCommentParams: String,
+        commentText: String,
+    ) = httpClient.post(YouTubeClient.API_URL_YOUTUBE + "comment/create_comment") {
+        ytWebClient(setLogin = true)
+        setBody(
+            buildJsonObject {
+                put("context", jsonSerializer.encodeToJsonElement(Context.serializer(), webContext(true)))
+                put("createCommentParams", createCommentParams)
+                put("commentText", commentText)
+            }
+        )
+    }
+
+    suspend fun createCommentReply(
+        createReplyParams: String,
+        commentText: String,
+    ) = httpClient.post(YouTubeClient.API_URL_YOUTUBE + "comment/create_comment_reply") {
+        ytWebClient(setLogin = true)
+        setBody(
+            buildJsonObject {
+                put("context", jsonSerializer.encodeToJsonElement(Context.serializer(), webContext(true)))
+                put("createReplyParams", createReplyParams)
+                put("commentText", commentText)
+            }
+        )
+    }
+
     companion object {
+        private const val ORIGIN_YOUTUBE = "https://www.youtube.com"
+        private val jsonSerializer = Json { encodeDefaults = true; explicitNulls = false }
         /**
          * The one path [heatMap] asks for, as the X-Goog-FieldMask header: the list of markers under
          * frameworkUpdates.entityBatchUpdate.mutations[].payload.macroMarkersListEntity, whose

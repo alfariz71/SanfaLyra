@@ -245,7 +245,7 @@ object ProblemLog {
         /** The steps before the problem ([ReportTrail.View.text]): this run's only, they are not kept past it. */
         trail: String? = null,
     ): String = buildString {
-        appendLine("InterTune $build")
+        appendLine("SanfaLyra $build")
         appendLine(device)
         appendLine("Installed from: $installedFrom")
         phoneNow?.let { appendLine("Phone now: $it") }

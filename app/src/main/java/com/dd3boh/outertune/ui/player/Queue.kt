@@ -1708,7 +1708,7 @@ fun BoxScope.QueueContent(
             }
 
             if (radioFromInterTune != null && !isSearching && detachedQueue == null && radioFromInterTune == qb.getCurrentQueue()?.id) {
-                item(key = "radio-from-intertune", contentType = "radio-from-intertune") {
+                item(key = "radio-from-sanfalyra", contentType = "radio-from-sanfalyra") {
                     // As the adaptive queue's line below: a picture, then two short lines.
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

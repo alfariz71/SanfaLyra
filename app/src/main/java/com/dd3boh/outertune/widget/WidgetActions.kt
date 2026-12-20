@@ -235,7 +235,7 @@ object WidgetCommands {
             .putExtra(EXTRA_SONG_DURATION, song.durationSec)
             // A distinct data uri per song, or the launcher hands every row the first song's
             // intent: PendingIntents that differ only by their extras are the same PendingIntent.
-            .setData(android.net.Uri.parse("intertune://widget/song/${song.id}"))
+            .setData(android.net.Uri.parse("sanfalyra://widget/song/${song.id}"))
 
     const val ACTION_PLAY_SONG = "com.dd3boh.outertune.widget.PLAY_SONG"
     const val EXTRA_SONG_ID = "widget_song_id"

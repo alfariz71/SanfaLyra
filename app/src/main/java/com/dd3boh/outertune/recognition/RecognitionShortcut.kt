@@ -20,7 +20,7 @@ import com.dd3boh.outertune.MainActivity
  * permission is asked and where a run is seen and stopped.
  */
 object RecognitionShortcut {
-    const val ACTION = "dev.skye.intertune.action.RECOGNISE"
+    const val ACTION = "dev.sanfa.lyra.action.RECOGNISE"
 
     /** The recognition screen, listening from the moment it opens. */
     const val ROUTE = "recognition/listen"

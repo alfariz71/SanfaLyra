@@ -69,7 +69,7 @@ object SettingsCountSender {
     private val JSON = "application/json; charset=utf-8".toMediaType()
 
     /** The same for everyone, so it tells nothing: not even the HTTP library's version, which OkHttp's own would. */
-    private const val USER_AGENT = "InterTune"
+    private const val USER_AGENT = "SanfaLyra"
 
     private val client by lazy {
         OkHttpClient.Builder()

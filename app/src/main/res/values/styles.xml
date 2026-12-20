@@ -1,5 +1,5 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <style name="Theme.OuterTune" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.SanfaLyra" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowContentOverlay">@null</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:windowMinWidthMinor">100%</item>
@@ -20,11 +20,11 @@
       The splash of a cold start when the app's theme is picked in the app rather than following the
       phone (WindowTheme.startWith). Android keeps the name, so it must never change.
     -->
-    <style name="Theme.OuterTune.StartLight">
+    <style name="Theme.SanfaLyra.StartLight">
         <item name="android:windowBackground">@color/window_background_light</item>
         <item name="android:colorBackground">@color/window_background_light</item>
     </style>
-    <style name="Theme.OuterTune.StartDark">
+    <style name="Theme.SanfaLyra.StartDark">
         <item name="android:windowBackground">@color/window_background_dark</item>
         <item name="android:colorBackground">@color/window_background_dark</item>
     </style>
@@ -34,7 +34,7 @@
       questions asked while the launcher waits behind it, and it follows the system's own light or
       dark setting rather than the app's, which it cannot read before Compose is up.
     -->
-    <style name="Theme.InterTune.WidgetConfig" parent="android:Theme.DeviceDefault.Dialog">
+    <style name="Theme.SanfaLyra.WidgetConfig" parent="android:Theme.DeviceDefault.Dialog">
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowIsFloating">true</item>
         <item name="android:windowMinWidthMinor">92%</item>
@@ -48,7 +48,7 @@
       see-through hides the launcher, and the system still draws the wallpaper under it, as it does for a
       launcher, so only the wallpaper is behind the preview.
     -->
-    <style name="Theme.InterTune.WidgetConfig.Wallpaper" parent="android:Theme.DeviceDefault.Wallpaper.NoTitleBar">
+    <style name="Theme.SanfaLyra.WidgetConfig.Wallpaper" parent="android:Theme.DeviceDefault.Wallpaper.NoTitleBar">
         <item name="android:windowIsFloating">false</item>
         <item name="android:windowIsTranslucent">false</item>
         <item name="android:windowShowWallpaper">true</item>

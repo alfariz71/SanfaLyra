@@ -33,7 +33,7 @@ sealed interface YouTubeLink {
          * keeps YouTube's links for itself ("Open YouTube links in Brave", brave-browser#46614), and
          * the share page fell on an error there.
          */
-        const val OWN_SCHEME = "intertune"
+        const val OWN_SCHEME = "sanfalyra"
 
         /**
          * The share page's site. A link to the page tapped in a chat opens the app (the manifest's

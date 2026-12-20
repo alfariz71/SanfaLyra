@@ -347,7 +347,7 @@ internal fun RecapStory(
                     year != null -> drawYearCard(context, shown, words, covers, year)
                     else -> yearCard ?: drawYearCard(context, shown, words, covers)
                 }
-                RecapCards.share(context, card, if (top) "intertune-recap-${recap.year}-number-one" else "intertune-recap-${recap.year}")
+                RecapCards.share(context, card, if (top) "sanfalyra-recap-${recap.year}-number-one" else "sanfalyra-recap-${recap.year}")
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
             } finally {

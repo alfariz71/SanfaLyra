@@ -79,7 +79,7 @@ class LanHttp(
     }
 
     companion object {
-        const val USER_AGENT = "InterTune UPnP/1.0 DLNADOC/1.50"
+        const val USER_AGENT = "SanfaLyra UPnP/1.0 DLNADOC/1.50"
 
         /** Descriptions and SOAP answers are a few kilobytes; nothing a renderer says needs a megabyte. */
         const val MAX_BODY = 1 shl 20

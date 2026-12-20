@@ -35,7 +35,7 @@ object MadeCoverPlan {
     fun shape(title: String): Shape = Shape.entries[(seed(title) / 7) % Shape.entries.size]
 
     /** The first letter or digit of [title], as a capital; a note where it has none. */
-    fun letter(title: String): String = title.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "♪"
+    fun letter(title: String): String = title.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "S"
 
     /**
      * [title] in at most [MAX_LINES] lines no wider than [width] by [measure], its words kept whole;

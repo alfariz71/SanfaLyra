@@ -26,7 +26,7 @@ import java.util.Locale
  */
 object ReportFile {
     /** "InterTune-report-2026-11-02-1830.txt": the day and the minute it was shared, in the phone's time. */
-    fun name(at: Long): String = "InterTune-report-" + SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.ROOT).format(Date(at)) + ".txt"
+    fun name(at: Long): String = "SanfaLyra-report-" + SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.ROOT).format(Date(at)) + ".txt"
 
     /** Writes [text] to a file of its own and opens the share sheet for it. True when the sheet opened. */
     suspend fun share(context: Context, text: String): Boolean = runCatching {

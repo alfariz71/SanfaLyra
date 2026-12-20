@@ -75,7 +75,7 @@ object Chromecast {
      * repeat and shuffle, pressed on the TV's remote or in Google Home (RemoteRequest). Google's
      * own receiver never speaks it, so with that one nothing arrives here.
      */
-    const val NS_INTERTUNE = "urn:x-cast:dev.skye.intertune"
+    const val NS_INTERTUNE = "urn:x-cast:dev.sanfa.lyra"
 
     const val CONNECT = "CONNECT"
     const val CLOSE = "CLOSE"

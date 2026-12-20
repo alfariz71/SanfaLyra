@@ -389,7 +389,7 @@ fun ProblemReportDialog(
                     enabled = text != null,
                     onClick = {
                         context.getSystemService(ClipboardManager::class.java)
-                            ?.setPrimaryClip(ClipData.newPlainText("InterTune log", text.orEmpty()))
+                            ?.setPrimaryClip(ClipData.newPlainText("SanfaLyra log", text.orEmpty()))
                         // Android 13 and later show their own confirmation for every copy.
                         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                             Toaster.show(context, R.string.problem_report_copied, Toast.LENGTH_SHORT)
@@ -475,7 +475,7 @@ internal fun SentDialog(sent: ReportRelay.Outcome.Sent, onDismiss: () -> Unit) {
         },
         dismissButton = {
             TextButton(onClick = {
-                context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("InterTune report", sent.url))
+                context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("SanfaLyra report", sent.url))
                 // Android 13 and later show their own confirmation for every copy.
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                     Toaster.show(context, R.string.problem_report_copied, Toast.LENGTH_SHORT)

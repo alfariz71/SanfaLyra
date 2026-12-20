@@ -49,7 +49,7 @@ import kotlin.random.Random
  */
 @OptIn(UnstableApi::class)
 object SongFiles {
-    private const val VENDOR = "InterTune"
+    private const val VENDOR = "SanfaLyra"
     private const val TAG = "SongFiles"
 
     /** A stream read through once: what it is, and what the second read has to match. */

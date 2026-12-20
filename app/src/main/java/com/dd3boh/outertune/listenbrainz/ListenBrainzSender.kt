@@ -190,7 +190,7 @@ class ListenBrainzSender @Inject constructor(
         private const val TAG = "ListenBrainz"
 
         /** The name ListenBrainz knows this app by: its User-Agent, each listen's player and client. A fork puts its own here. */
-        const val CLIENT_NAME = "InterTune"
+        const val CLIENT_NAME = "SanfaLyra"
 
         /** A failure in a few words for the log. A ListenBrainzException's text never holds the token. */
         fun said(e: Throwable): String = when (e) {

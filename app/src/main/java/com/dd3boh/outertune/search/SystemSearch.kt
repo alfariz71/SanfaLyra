@@ -35,7 +35,7 @@ object SystemSearch {
     const val PLAYLISTS = 2
 
     /** The app's own scheme: a playlist of the library, which has no YouTube page, and a song to play now (songLink). */
-    const val APP_SCHEME = "intertune"
+    const val APP_SCHEME = "sanfalyra"
 
     /** One result as the phone shows it, under [kind] and [id] as AutoArt draws its cover. */
     data class Row(val kind: String, val id: String, val title: String, val subtitle: String, val link: String)

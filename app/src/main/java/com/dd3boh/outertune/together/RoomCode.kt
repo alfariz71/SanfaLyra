@@ -30,10 +30,10 @@ class RoomCode private constructor(val raw: String) {
     val pretty: String get() = raw.chunked(4).joinToString("-")
 
     /** What relays index the room's events by. */
-    val tag: String by lazy { Secp256k1.sha256("intertune/together/tag/$raw".toByteArray()).toHex().take(32) }
+    val tag: String by lazy { Secp256k1.sha256("sanfalyra/together/tag/$raw".toByteArray()).toHex().take(32) }
 
     private val key: SecretKeySpec by lazy {
-        val spec = PBEKeySpec(raw.toCharArray(), "intertune/together/key".toByteArray(), ITERATIONS, 256)
+        val spec = PBEKeySpec(raw.toCharArray(), "sanfalyra/together/key".toByteArray(), ITERATIONS, 256)
         SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded, "AES")
     }
 
@@ -76,7 +76,7 @@ class RoomCode private constructor(val raw: String) {
         private const val ITERATIONS = 40_000
         private val random = SecureRandom()
 
-        const val APP_LINK = "intertune://together/"
+        const val APP_LINK = "sanfalyra://together/"
 
         /**
          * The web forms of an invite: where the address book says rooms are (AddressBook), and where they were before

@@ -45,7 +45,7 @@ object BetterLyricsProvider : LyricsProvider {
             var saidNone = false
             for ((title, artist) in BetterLyrics.forms(query)) {
                 val address = BetterLyrics.address(title, artist, query.duration, query.album)
-                val request = Request.Builder().url(address).header("Accept", "application/json").header("User-Agent", "InterTune").build()
+                val request = Request.Builder().url(address).header("Accept", "application/json").header("User-Agent", "SanfaLyra").build()
                 val found = client.newCall(request).execute().use { response ->
                     when (response.code) {
                         200 -> BetterLyrics.ttmlOf(response.body?.string().orEmpty()).also { if (it == null) saidNone = true }

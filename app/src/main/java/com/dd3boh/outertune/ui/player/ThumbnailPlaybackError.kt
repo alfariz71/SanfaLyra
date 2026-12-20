@@ -321,10 +321,10 @@ fun ThumbnailPlaybackError(
             }
             // The lines about the app and the phone go in as they are. Only the error's own words
             // are given to ErrorText, which would take a version for an address.
-            val report = "InterTune player error\n\n" + systemInfo + "\n" + ErrorText.playerLine(error) +
+            val report = "SanfaLyra player error\n\n" + systemInfo + "\n" + ErrorText.playerLine(error) +
                     "\n\n" + ErrorText.of(error)
             clipboardManager.nativeClipboard.setPrimaryClip(
-                ClipData.newPlainText("InterTune player error", AnnotatedString(report))
+                ClipData.newPlainText("SanfaLyra player error", AnnotatedString(report))
             )
             Toaster.show(context, R.string.copied, Toast.LENGTH_SHORT)
         }

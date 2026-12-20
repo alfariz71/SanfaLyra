@@ -5,6 +5,8 @@ import com.zionhuang.innertube.models.AlbumItem
 import com.zionhuang.innertube.models.Artist
 import com.zionhuang.innertube.models.ArtistItem
 import com.zionhuang.innertube.models.BrowseEndpoint
+import com.zionhuang.innertube.models.CommentItem
+import com.zionhuang.innertube.models.CommentsPage
 import com.zionhuang.innertube.models.GridRenderer
 import com.zionhuang.innertube.models.MusicCarouselShelfRenderer
 import com.zionhuang.innertube.models.MusicShelfRenderer
@@ -38,6 +40,7 @@ import com.zionhuang.innertube.pages.ArtistItemsContinuationPage
 import com.zionhuang.innertube.pages.ArtistItemsPage
 import com.zionhuang.innertube.pages.ArtistPage
 import com.zionhuang.innertube.pages.BrowseResult
+import com.zionhuang.innertube.pages.CommentsPageParser
 import com.zionhuang.innertube.pages.ExplorePage
 import com.zionhuang.innertube.pages.HistoryPage
 import com.zionhuang.innertube.pages.HomePage
@@ -109,6 +112,9 @@ object YouTube {
         set(value) {
             innerTube.useLoginForBrowse = value
         }
+
+    val isSignedIn: Boolean
+        get() = innerTube.hasAuthCookie()
 
     /**
      * Where NewPipe's client keeps what YouTube lets it keep, YouTube's player script above all:
@@ -1171,6 +1177,78 @@ object YouTube {
             .header?.activeAccountHeaderRenderer
             ?.toAccountInfo()!!
     }
+
+    suspend fun comments(
+        videoId: String,
+        continuation: String? = null,
+    ): Result<CommentsPage> = runCatchingCancellable {
+        val useAuth = innerTube.hasAuthCookie()
+        suspend fun loadWithAuth(auth: Boolean): CommentsPage {
+            var totalCountText: String? = null
+            val token = continuation ?: run {
+                val initText = innerTube.youtubeNext(videoId = videoId, setLogin = auth).bodyAsText()
+                val initJson = commentsJson.parseToJsonElement(initText).jsonObject
+                val panel = CommentsPageParser.extractInitialPanel(initJson)
+                totalCountText = panel.totalCountText
+                if (panel.commentsDisabled || panel.continuation == null) {
+                    return CommentsPage(
+                        comments = emptyList(),
+                        totalCountText = totalCountText,
+                        commentsDisabled = panel.commentsDisabled,
+                    )
+                }
+                panel.continuation
+            }
+            val pageText = innerTube.youtubeNext(continuation = token, setLogin = auth).bodyAsText()
+            val pageJson = commentsJson.parseToJsonElement(pageText).jsonObject
+            return CommentsPageParser.parseCommentsResponse(pageJson, initialTotalCount = totalCountText)
+        }
+        if (useAuth) {
+            runCatchingCancellable { loadWithAuth(true) }.getOrElse { loadWithAuth(false) }
+        } else {
+            loadWithAuth(false)
+        }
+    }
+
+    suspend fun commentReplies(
+        continuation: String,
+    ): Result<CommentsPage> = runCatchingCancellable {
+        val useAuth = innerTube.hasAuthCookie()
+        suspend fun loadWithAuth(auth: Boolean): CommentsPage {
+            val text = innerTube.youtubeNext(continuation = continuation, setLogin = auth).bodyAsText()
+            val json = commentsJson.parseToJsonElement(text).jsonObject
+            return CommentsPageParser.parseCommentsResponse(json)
+        }
+        if (useAuth) {
+            runCatchingCancellable { loadWithAuth(true) }.getOrElse { loadWithAuth(false) }
+        } else {
+            loadWithAuth(false)
+        }
+    }
+
+    suspend fun createComment(
+        createCommentParams: String,
+        commentText: String,
+    ): Result<Unit> = runCatchingCancellable {
+        if (!innerTube.hasAuthCookie()) throw AccountWriteRefused()
+        val respText = innerTube.createComment(createCommentParams, commentText).bodyAsText()
+        val obj = commentsJson.parseToJsonElement(respText).jsonObject
+        val errMsg = obj["error"]?.jsonObject?.get("message")?.jsonPrimitive?.contentOrNull
+        if (!errMsg.isNullOrBlank()) error(errMsg)
+    }
+
+    suspend fun createCommentReply(
+        createReplyParams: String,
+        commentText: String,
+    ): Result<Unit> = runCatchingCancellable {
+        if (!innerTube.hasAuthCookie()) throw AccountWriteRefused()
+        val respText = innerTube.createCommentReply(createReplyParams, commentText).bodyAsText()
+        val obj = commentsJson.parseToJsonElement(respText).jsonObject
+        val errMsg = obj["error"]?.jsonObject?.get("message")?.jsonPrimitive?.contentOrNull
+        if (!errMsg.isNullOrBlank()) error(errMsg)
+    }
+
+    private val commentsJson = Json { ignoreUnknownKeys = true }
 
     @JvmInline
     value class SearchFilter(val value: String) {

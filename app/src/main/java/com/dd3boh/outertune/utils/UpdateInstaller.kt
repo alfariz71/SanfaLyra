@@ -728,7 +728,7 @@ class UpdateInstaller @Inject constructor(
 internal fun abortedMeansBlocked(message: String?): Boolean =
     message?.contains("block", ignoreCase = true) == true
 
-internal const val UPDATE_APK_NAME = "intertune-update.apk"
+internal const val UPDATE_APK_NAME = "sanfalyra-update.apk"
 
 /** How often the dialog has the session looked at again while Android has the install. */
 internal const val INSTALL_RECHECK_MS = 10_000L

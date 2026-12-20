@@ -162,7 +162,7 @@ object LyricsCard {
     const val COVER_PX = 336
 
     /** The app's own name, the same from every build: a preview's name is not one to send round. */
-    private const val APP_NAME = "InterTune"
+    private const val APP_NAME = "SanfaLyra"
 
     /** How long a card stays in the cache: an app it was sent to may still be reading it a while after. */
     private const val KEPT_MS = 60L * 60 * 1000
@@ -364,7 +364,7 @@ fun LyricsCardDialog(lines: List<String>, song: MediaMetadata, video: LyricsVide
     val livingSmoothing by rememberPreference(LivingSmoothingKey, LivingField.DEFAULT_SMOOTHING)
     val livingColours by rememberEnumPreference(LivingColoursKey, LivingColours.MAIN)
     // as dark as it is behind the player's lyrics, Liquid glass and all
-    val liquidGlass by rememberPreference(PlayerLiquidGlassKey, defaultValue = false)
+    val liquidGlass by rememberPreference(PlayerLiquidGlassKey, defaultValue = true)
     val glassIntensity by rememberPreference(PlayerGlassIntensityKey, defaultValue = 1f)
     // As the player has it: Blur in its place while Battery use is on Saver.
     val living = BatteryUse.playerBackground(background, LocalBatteryMode.current, DEFAULT_PLAYER_BACKGROUND) == PlayerBackgroundStyle.LIVING &&

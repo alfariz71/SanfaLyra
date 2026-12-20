@@ -29,6 +29,7 @@ import kotlin.math.max
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.OndemandVideo
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.ClearAll
@@ -73,6 +74,8 @@ import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.AudioNormalizationKey
 import com.dd3boh.outertune.constants.AudioQuality
 import com.dd3boh.outertune.constants.AudioQualityKey
+import com.dd3boh.outertune.constants.PlayerVideoQualityKey
+import com.dd3boh.outertune.constants.VideoQuality
 import com.dd3boh.outertune.constants.HighPrecisionAudioKey
 import com.dd3boh.outertune.constants.HeadTracking3dKey
 import com.dd3boh.outertune.constants.HeadTrackingCalibrateKey
@@ -931,6 +934,31 @@ fun ColumnScope.AudioQualityFrag() {
         description = if (audioQuality == AudioQuality.MAX) "$quality\n$lossless" else quality,
         icon = { Icon(Icons.Rounded.Speed, null) },
         onClick = null,
+    )
+}
+
+@Composable
+fun ColumnScope.VideoQualityFrag() {
+    val (videoQuality, onVideoQualityChange) = rememberEnumPreference(
+        key = PlayerVideoQualityKey,
+        defaultValue = VideoQuality.Q_480P,
+    )
+
+    EnumListPreference(
+        modifier = Modifier.settingRow(R.string.video_quality),
+        title = { Text(stringResource(R.string.video_quality)) },
+        icon = { Icon(Icons.Rounded.OndemandVideo, null) },
+        selectedValue = videoQuality,
+        onValueSelected = onVideoQualityChange,
+        valueText = {
+            when (it) {
+                VideoQuality.LOWEST -> stringResource(R.string.video_quality_lowest)
+                VideoQuality.Q_360P -> stringResource(R.string.video_quality_360p)
+                VideoQuality.Q_480P -> stringResource(R.string.video_quality_480p)
+                VideoQuality.Q_720P -> stringResource(R.string.video_quality_720p)
+                VideoQuality.Q_1080P -> stringResource(R.string.video_quality_1080p)
+            }
+        }
     )
 }
 

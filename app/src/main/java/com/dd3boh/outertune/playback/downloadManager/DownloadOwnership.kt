@@ -31,7 +31,7 @@ object DownloadOwnership {
      * The vendor InterTune's writers put in an .opus's and a .flac's comments since song files began (SongFiles,
      * FlacFileEncoder, 0.13): no other program writes it. Never changed, or the files written before would no longer be known.
      */
-    const val VENDOR = "InterTune"
+    const val VENDOR = "SanfaLyra"
 
     /** The song files that can carry InterTune's mark ([VENDOR]): only the Ogg Opus and the FLAC writers put a vendor. */
     private val MARKED_EXTENSIONS = setOf("opus", "flac")

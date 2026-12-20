@@ -103,8 +103,8 @@ object AddressBook {
 
     // ---- today's addresses ------------------------------------------------------------------------------------
 
-    private const val GITHUB = "https://github.com/ItzSkyeYT/InterTune"
-    private const val SITE = "https://intertune.app"
+    private const val GITHUB = "https://github.com/alfariz71/SanfaLyra"
+    private const val SITE = "https://sanfalyra.vercel.app"
     private const val SHARE = "$SITE/s/"
     private const val ROOM = "$SITE/together/"
 

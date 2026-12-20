@@ -73,8 +73,8 @@ object WindowTheme {
      * the activity's onCreate goes on.
      */
     fun startTheme(context: Context): Int? = when (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_START, null)) {
-        Start.DARK.name -> R.style.Theme_OuterTune_StartDark
-        Start.LIGHT.name -> R.style.Theme_OuterTune_StartLight
+        Start.DARK.name -> R.style.Theme_SanfaLyra_StartDark
+        Start.LIGHT.name -> R.style.Theme_SanfaLyra_StartLight
         else -> null
     }
 
@@ -90,8 +90,8 @@ object WindowTheme {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val style = when (start) {
                 Start.PHONE -> Resources.ID_NULL
-                Start.LIGHT -> R.style.Theme_OuterTune_StartLight
-                Start.DARK -> R.style.Theme_OuterTune_StartDark
+                Start.LIGHT -> R.style.Theme_SanfaLyra_StartLight
+                Start.DARK -> R.style.Theme_SanfaLyra_StartDark
             }
             val told = runCatching { activity.splashScreen.setSplashScreenTheme(style) }
                 .onFailure { Log.w(TAG, "Could not give the splash screen the app's theme", it) }

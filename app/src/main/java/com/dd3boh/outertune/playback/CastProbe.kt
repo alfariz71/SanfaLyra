@@ -161,7 +161,7 @@ class CastProbe(
                     ?: error("Not an address: ${command.substringAfter(' ', "")}")
                 hangUp()
                 val network = CastNetwork.wifi(connectivityManager)?.network
-                val sender = FCastLink.Sender(Build.MODEL, "InterTune", BuildConfig.VERSION_NAME)
+                val sender = FCastLink.Sender(Build.MODEL, "SanfaLyra", BuildConfig.VERSION_NAME)
                 val link = CastLinks.create(device, scope, sender, network)
                 this.link = link
                 watch = scope.launch { link.status.collect(::onStatus) }

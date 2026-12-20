@@ -41,12 +41,16 @@ import com.dd3boh.outertune.constants.QueueButtonKey
 import com.dd3boh.outertune.constants.OutputPillKey
 import com.dd3boh.outertune.constants.QueueBackClosesPlayerKey
 import com.dd3boh.outertune.constants.QueueLeftOpenKey
+import androidx.compose.material.icons.automirrored.rounded.Comment
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.Shape
@@ -93,9 +97,12 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -270,6 +277,9 @@ import com.dd3boh.outertune.constants.TabletUiKey
 import com.dd3boh.outertune.constants.SwipeToDismissPlayerKey
 import com.dd3boh.outertune.constants.PlayerGlassIntensityKey
 import com.dd3boh.outertune.constants.PlayerLiquidGlassKey
+import com.dd3boh.outertune.constants.PlayerVideoModeKey
+import com.dd3boh.outertune.constants.PlayerVideoQualityKey
+import com.dd3boh.outertune.constants.VideoQuality
 import com.dd3boh.outertune.extensions.metadata
 import com.dd3boh.outertune.extensions.supportsWideScreen
 import com.dd3boh.outertune.extensions.tabMode
@@ -425,7 +435,7 @@ fun BottomSheetPlayer(
     val livingSmoothing by rememberPreference(LivingSmoothingKey, defaultValue = LivingField.DEFAULT_SMOOTHING)
     val livingColours by rememberEnumPreference(LivingColoursKey, defaultValue = LivingColours.MAIN)
 
-    val liquidGlass by rememberPreference(PlayerLiquidGlassKey, defaultValue = false)
+    val liquidGlass by rememberPreference(PlayerLiquidGlassKey, defaultValue = true)
     val swipeToDismissPlayer by rememberPreference(SwipeToDismissPlayerKey, defaultValue = true)
     val playerBackdrop = rememberLayerBackdrop()
     // Battery use on Saver: the glass keeps its shapes and places and is drawn still, so the
@@ -437,7 +447,7 @@ fun BottomSheetPlayer(
         defaultValue = SeekIncrement.OFF
     )
 
-    val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
+    val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.ON)
     val isSystemInDarkTheme = isSystemInDarkTheme()
     // As the app's theme is: dark on Battery use's Saver whatever was picked (BatteryUse.darkTheme).
     val batteryMode = LocalBatteryMode.current
@@ -448,6 +458,16 @@ fun BottomSheetPlayer(
     val onBackgroundColor = onPlayerBackground(playerBackground, useDarkTheme)
 
     var showLyrics by rememberPreference(ShowLyricsKey, defaultValue = false)
+    var videoMode by rememberPreference(PlayerVideoModeKey, defaultValue = false)
+    val videoQuality by rememberEnumPreference(PlayerVideoQualityKey, defaultValue = VideoQuality.Q_480P)
+    val videoAvailable = mediaMetadata?.isLocal == false
+    val isVideoActive = videoMode && videoAvailable && !showLyrics && state.isExpanded
+    LaunchedEffect(mediaMetadata?.id, state.isExpanded, videoAvailable, videoQuality) {
+        val current = mediaMetadata ?: return@LaunchedEffect
+        if (state.isExpanded && videoAvailable && !videoMode) {
+            VideoStreamCache.prefetch(current, maxHeight = videoQuality.maxHeight)
+        }
+    }
     val buttonsStyle by rememberEnumPreference(PlayerButtonsStyleKey, defaultValue = PlayerButtonsStyle.CLASSIC)
     // The buttons kept outside the menu, per place (PlayerPins, issue #27): today's until chosen.
     val pinsRaw by rememberPreference(PlayerPinsKey, "")
@@ -1115,6 +1135,25 @@ fun BottomSheetPlayer(
             var showRoom by rememberSaveable { mutableStateOf(false) }
             if (showRoom) TogetherSheet(onDismiss = { showRoom = false })
 
+            var showCommentsSheet by rememberSaveable { mutableStateOf(false) }
+            if (showCommentsSheet) {
+                val activeSong = mediaMetadata
+                if (activeSong != null && !activeSong.isLocal) {
+                    CommentsSheet(
+                        videoId = activeSong.id,
+                        songTitle = activeSong.title,
+                        onDismiss = { showCommentsSheet = false },
+                        onNavigateToLogin = {
+                            showCommentsSheet = false
+                            state.collapseSoft()
+                            navController.navigate("login")
+                        },
+                    )
+                } else {
+                    showCommentsSheet = false
+                }
+            }
+
             // The menu's entries among this style's pins, with their dialogs over the player
             // (PinActions). A room's own button stands apart only while the room is not pinned.
             // In Classic the ones drawn: beside the queue's circle the one furthest out gives way, and counted here
@@ -1780,6 +1819,60 @@ fun BottomSheetPlayer(
                     }
                 }
 
+                // SS3 quick action pills directly above the SeekBar & Play button: Like | Lyrics | Comments
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(
+                            start = hPadding,
+                            end = hPadding,
+                            top = if (compactPlayer) 6.dp else 10.dp,
+                            bottom = if (compactPlayer) 2.dp else 6.dp,
+                        )
+                ) {
+                    val likedNow = currentSong?.song?.liked == true
+                    PlayerQuickPill(
+                        icon = if (likedNow) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        label = stringResource(if (likedNow) R.string.pill_liked else R.string.pill_like),
+                        selected = likedNow,
+                        onBackgroundColor = onBackgroundColor,
+                        liquidGlass = liquidGlass,
+                        onClick = {
+                            haptic.felt(if (likedNow) Feel.POP else Feel.DOUBLE, HapticFeedbackType.ContextClick)
+                            playerConnection.toggleLike()
+                        },
+                    )
+                    PlayerQuickPill(
+                        icon = Icons.Rounded.Lyrics,
+                        label = stringResource(R.string.pill_lyrics),
+                        selected = showLyrics,
+                        onBackgroundColor = onBackgroundColor,
+                        liquidGlass = liquidGlass,
+                        onClick = {
+                            haptic.felt(Feel.FIRM, HapticFeedbackType.ContextClick)
+                            toggleLyrics()
+                        },
+                    )
+                    PlayerQuickPill(
+                        icon = Icons.AutoMirrored.Rounded.Comment,
+                        label = stringResource(R.string.comments),
+                        selected = showCommentsSheet,
+                        onBackgroundColor = onBackgroundColor,
+                        liquidGlass = liquidGlass,
+                        onClick = {
+                            haptic.felt(Feel.FIRM, HapticFeedbackType.ContextClick)
+                            if (mediaMetadata.isLocal) {
+                                Toaster.show(context, R.string.comments_not_for_local)
+                            } else {
+                                showCommentsSheet = true
+                            }
+                        },
+                    )
+                }
+
                 PlaybackOrder {
                     SeekBar(
                         position = shownPosition,
@@ -2119,7 +2212,34 @@ fun BottomSheetPlayer(
                             .nestedScroll(state.preUpPostDownNestedScrollConnection)
                     ) {
                         Log.v(TAG, "PLR-3.2a")
-                        if (!swipeToSkip) {
+                        val videoMeta = mediaMetadata
+                        if (isVideoActive && videoMeta != null) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                VideoPlayerStage(
+                                    mediaMetadata = videoMeta,
+                                    playerConnection = playerConnection,
+                                    isSheetExpanded = state.isExpanded,
+                                    onSwitchToAudio = { videoMode = false },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                VideoAudioSegmentedPill(
+                                    videoMode = videoMode,
+                                    videoAvailable = videoAvailable,
+                                    onVideoModeChange = { wantVideo ->
+                                        videoMode = wantVideo
+                                        if (wantVideo) showLyrics = false
+                                    },
+                                    backdrop = buttonBackdrop,
+                                    glassIntensity = glassIntensity,
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .padding(top = 8.dp)
+                                )
+                            }
+                        } else if (!swipeToSkip) {
                             Thumbnail(
                                 sliderPositionProvider = { sliderPosition },
                                 modifier = Modifier
@@ -2238,17 +2358,44 @@ fun BottomSheetPlayer(
                             else queueReserve - queueLayout.outputRoom
                         )
                 ) {
+                    val showTopHeader = !compactPlayer
+                    if (showTopHeader) {
+                        PlayerTopHeaderBar(
+                            onCollapse = { state.collapseSoft() },
+                            onMenu = showPlayerMenu,
+                            videoMode = videoMode && videoAvailable && !showLyrics,
+                            videoAvailable = videoAvailable,
+                            onVideoModeChange = { wantVideo ->
+                                videoMode = wantVideo
+                                if (wantVideo) showLyrics = false
+                            },
+                            contentColor = onBackgroundColor,
+                            backdrop = buttonBackdrop,
+                            glassIntensity = glassIntensity,
+                            modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                        )
+                    }
                     val coverBox: @Composable (Modifier) -> Unit = { boxModifier -> BoxWithConstraints(
                         contentAlignment = Alignment.Center,
                         modifier = boxModifier
                             .nestedScroll(state.preUpPostDownNestedScrollConnection)
                     ) {
                         Log.v(TAG, "PLR-3.2b")
+                        val videoMeta = mediaMetadata
                         if (compactPlayer && !compactCoverFits(maxHeight)) {
                             // No room for a cover worth the name, so none rather than a sliver.
+                        } else if (isVideoActive && videoMeta != null) {
+                            VideoPlayerStage(
+                                mediaMetadata = videoMeta,
+                                playerConnection = playerConnection,
+                                isSheetExpanded = state.isExpanded,
+                                onSwitchToAudio = { videoMode = false },
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         } else if (!swipeToSkip) {
                             Thumbnail(
                                 smallWindow = compactPlayer,
+                                applyStatusBarsPadding = !showTopHeader,
                                 modifier = Modifier
 //                                .width(horizontalLazyGridItemWidth)
                                     .animateContentSize(),
@@ -2270,6 +2417,7 @@ fun BottomSheetPlayer(
                             ) {
                                 Thumbnail(
                                     smallWindow = compactPlayer,
+                                    applyStatusBarsPadding = !showTopHeader,
                                     modifier = Modifier
                                         .width(maxWidth)
                                         .animateContentSize(),
@@ -3140,3 +3288,49 @@ private fun OptionalLongPressLabel(label: String?, modifier: Modifier = Modifier
 
 /** How a seek bar held in a room is drawn: as Material draws a disabled control's content. */
 private const val HELD_BAR_ALPHA = 0.38f
+
+@Composable
+private fun PlayerQuickPill(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onBackgroundColor: Color,
+    liquidGlass: Boolean,
+    onClick: () -> Unit,
+) {
+    val bgAlpha = when {
+        selected -> 0.24f
+        liquidGlass -> 0.13f
+        else -> 0.10f
+    }
+    val borderAlpha = when {
+        selected -> 0.44f
+        liquidGlass -> 0.24f
+        else -> 0.14f
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .height(34.dp)
+            .clip(CircleShape)
+            .background(onBackgroundColor.copy(alpha = bgAlpha))
+            .border(0.8.dp, onBackgroundColor.copy(alpha = borderAlpha), CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = onBackgroundColor,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = onBackgroundColor,
+            maxLines = 1,
+        )
+    }
+}
