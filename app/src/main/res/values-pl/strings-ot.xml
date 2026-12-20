@@ -2117,7 +2117,7 @@
     <string name="widget_look_crate">Skrzynka</string>
     <string name="widget_look_records">Płyty</string>
     <string name="open_links_title">Otwieraj linki w %1$s</string>
-    <string name="open_links_description">Linki YouTube Music oraz sanfalyra.app otwierają się w tej aplikacji. Wyłącz tę opcję, aby pozwolić na ich otwieranie innej aplikacji, takiej jak SanfaLyra Preview.</string>
+    <string name="open_links_description">Linki YouTube Music oraz sanfalyra.vercel.app otwierają się w tej aplikacji. Wyłącz tę opcję, aby pozwolić na ich otwieranie innej aplikacji, takiej jak SanfaLyra Preview.</string>
     <string name="open_links_android_off">Ustawienie systemu Android dotyczące obsługi linków jest wyłączone dla tej aplikacji, więc żadne linki nie będą się tutaj otwierać.</string>
     <string name="open_links_android_settings">Ustawienia linków systemu Android</string>
     <string name="search_words_open_links">obsługiwane linki, otwieraj domyślnie, domyślna aplikacja, YouTube, YouTube Music, Preview</string>

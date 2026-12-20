@@ -836,6 +836,8 @@ class MusicService : MediaLibraryService(),
 
     lateinit var connectivityObserver: NetworkConnectivityObserver
     val waitingForNetworkConnection = MutableStateFlow(false)
+    /** Incremented each time a new queue / external song selection starts from outside the player. */
+    val externalPlayEpoch = MutableStateFlow(0L)
     private var networkRetryJob: Job? = null
     private var networkRetryAttempt = 0
 
@@ -2939,6 +2941,7 @@ class MusicService : MediaLibraryService(),
         // one queue. Queue ids name a title and are reused, so the run is what learning keys on.
         userChoicePending = true
         pendingTap = tappedAt
+        externalPlayEpoch.value += 1L
         val runId = System.currentTimeMillis()
 
         // do not use scope.launch ... it breaks randomly... why is this bug back???

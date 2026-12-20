@@ -98,6 +98,7 @@ class PlayerConnection(
         player.playWhenReady && player.playbackState != STATE_ENDED && player.playbackState != STATE_IDLE
     )
     val waitingForNetworkConnection: StateFlow<Boolean> = service.waitingForNetworkConnection.asStateFlow()
+    val externalPlayEpoch: StateFlow<Long> = service.externalPlayEpoch.asStateFlow()
     val mediaMetadata = MutableStateFlow(player.currentMetadata)
 
     /**

@@ -133,9 +133,9 @@ object AddressBook {
         book = newsHosts.mapNotNull(::beside),
         bookLastResort = newsLastResort.mapNotNull(::beside),
         update = listOf("$SITE/news/latest.json"),
-        releasesApi = listOf("https://api.github.com/repos/ItzSkyeYT/InterTune/releases/latest"),
+        releasesApi = listOf("https://api.github.com/repos/alfariz71/SanfaLyra/releases/latest"),
         donors = listOf("$SITE/news/donors.json"),
-        donorsReadme = listOf("https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/README.md"),
+        donorsReadme = listOf("https://raw.githubusercontent.com/alfariz71/SanfaLyra/visionos-fix/README.md"),
         report = listOf("$SITE/api/report"),
         count = count,
         // The community server: support, bug reports from people without a GitHub account, releases, crypto gifts.

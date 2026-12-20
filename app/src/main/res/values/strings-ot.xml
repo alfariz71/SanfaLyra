@@ -389,7 +389,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="grp_polls">Questions and news</string>
     <string name="polls_enabled">Occasional questions</string>
     <string name="polls_enabled_description">Now and then, about what to build next</string>
-    <string name="polls_enabled_info">Now and then SanfaLyra fetches a short question from GitHub, sanfalyra.app and Cloudflare (GitLab when those are down), and shows it on Home. Your answer is anonymous.</string>
+    <string name="polls_enabled_info">Now and then SanfaLyra fetches a short question from GitHub, sanfalyra.vercel.app and Cloudflare (GitLab when those are down), and shows it on Home. Your answer is anonymous.</string>
     <string name="polls_none">No questions right now</string>
     <string name="polls_one_waiting">There is a question waiting</string>
     <string name="news_one_waiting">There is news waiting</string>
@@ -415,7 +415,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="polls_opt_in_no">No thanks</string>
     <string name="news_enabled">News from SanfaLyra</string>
     <string name="news_enabled_description">New features and other news</string>
-    <string name="news_enabled_info">Now and then SanfaLyra fetches news from GitHub, sanfalyra.app and Cloudflare (GitLab when those are down), and shows it on Home. Opening one sends its title and the app version, to count readers.</string>
+    <string name="news_enabled_info">Now and then SanfaLyra fetches news from GitHub, sanfalyra.vercel.app and Cloudflare (GitLab when those are down), and shows it on Home. Opening one sends its title and the app version, to count readers.</string>
     <string name="news_opt_in_title">Get news from SanfaLyra?</string>
     <string name="news_opt_in_body">Now and then SanfaLyra can show a short announcement on Home, like a new feature. Opening one is counted anonymously, and you can turn this off in Settings any time.</string>
     <string name="news_opt_in_yes">Yes, show me</string>
@@ -461,7 +461,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="update_prompt_fdroid">Update in F-Droid</string>
     <string name="update_fdroid_note">This copy came from F-Droid, so updates come from there. F-Droid builds each release itself, so a new one can take a little while.</string>
     <string name="update_fdroid_source">Updates come from F-Droid</string>
-    <string name="update_check_description_fdroid">Checks GitHub and sanfalyra.app so you know when a release exists. Your copy came from F-Droid, so that is where it gets installed from, and F-Droid may not have built it yet.</string>
+    <string name="update_check_description_fdroid">Checks GitHub and sanfalyra.vercel.app so you know when a release exists. Your copy came from F-Droid, so that is where it gets installed from, and F-Droid may not have built it yet.</string>
     <string name="update_auto">Download updates automatically</string>
     <string name="update_auto_description">Downloads new versions in the background so they\'re ready. Android still asks you before installing.</string>
     <string name="update_install_description">Downloads the new version and asks Android to install it. Nothing is installed without your OK.</string>
@@ -479,7 +479,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="update_skip">Skip this version</string>
     <string name="update_installed_version">Installed version</string>
     <string name="update_check">Tell me about updates</string>
-    <string name="update_check_description">Checks GitHub and sanfalyra.app for a new version each time you open the app. Nothing installs without your OK.</string>
+    <string name="update_check_description">Checks GitHub and sanfalyra.vercel.app for a new version each time you open the app. Nothing installs without your OK.</string>
     <string name="update_available">Version %1$s is available</string>
     <string name="audio_offload">Enable offload</string>
     <string name="audio_offload_description">Can save battery, but may cause playback glitches on some phones.</string>
@@ -709,8 +709,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="oobe_cross_platform_sync">Cross-Platform Sync</string>
     <string name="oobe_cross_platform_sync_description">Keep your music in harmony across devices</string>
     <string name="oobe_update_check_title">Tell you about updates?</string>
-    <string name="oobe_update_check_description">SanfaLyra isn\'t on an app store, so it checks GitHub and sanfalyra.app for new versions when you open it. It can download and install them for you (Android asks you first).</string>
-    <string name="oobe_update_check_description_fdroid">You got SanfaLyra from F-Droid, so F-Droid keeps it up to date and you don\'t need this. It can still check GitHub and sanfalyra.app and tell you about a new version, usually a bit before F-Droid has it.</string>
+    <string name="oobe_update_check_description">SanfaLyra isn\'t on an app store, so it checks GitHub and sanfalyra.vercel.app for new versions when you open it. It can download and install them for you (Android asks you first).</string>
+    <string name="oobe_update_check_description_fdroid">You got SanfaLyra from F-Droid, so F-Droid keeps it up to date and you don\'t need this. It can still check GitHub and sanfalyra.vercel.app and tell you about a new version, usually a bit before F-Droid has it.</string>
     <string name="oobe_update_check_yes">Yes, check</string>
     <string name="oobe_update_check_no">No thanks</string>
     <string name="oobe_update_check_answered">You can change this any time in Settings, under Updates.</string>
@@ -765,8 +765,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="setup_choices_title">A few questions</string>
     <string name="setup_choices_body">You can change your mind later in Settings.</string>
     <string name="setup_updates_question">Hear about new versions?</string>
-    <string name="setup_updates_line">Looks on GitHub and sanfalyra.app for a new version when you open the app.</string>
-    <string name="setup_updates_line_fdroid">F-Droid keeps your copy up to date. This looks on GitHub and sanfalyra.app, where a release appears a little earlier.</string>
+    <string name="setup_updates_line">Looks on GitHub and sanfalyra.vercel.app for a new version when you open the app.</string>
+    <string name="setup_updates_line_fdroid">F-Droid keeps your copy up to date. This looks on GitHub and sanfalyra.vercel.app, where a release appears a little earlier.</string>
     <string name="setup_updates_short">New versions</string>
     <string name="setup_word_question">A word from SanfaLyra now and then?</string>
     <string name="setup_word_line">A piece of news or a short question on Home, a few times a year.</string>
@@ -2032,7 +2032,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="share_link_not_chosen">Not chosen yet</string>
     <!-- Open links in InterTune (OpenLinks): %1$s is the build's own name, InterTune, InterTune Preview or InterTune Debug. -->
     <string name="open_links_title">Open links in %1$s</string>
-    <string name="open_links_description">YouTube Music and sanfalyra.app links open here. Off, another app like SanfaLyra Preview can open them.</string>
+    <string name="open_links_description">YouTube Music and sanfalyra.vercel.app links open here. Off, another app like SanfaLyra Preview can open them.</string>
     <string name="open_links_android_off">Android\'s own link setting is off for this app, so no link opens here.</string>
     <string name="open_links_android_settings">Android\'s link settings</string>
     <string name="favourites_strict" translatable="false">Favourites only</string>
@@ -3396,7 +3396,7 @@ while also allowing users to translate our app as well. New, specific strings to
         <item quantity="one">play %1$s</item>
         <item quantity="other">plays %1$s</item>
     </plurals>
-    <string name="recap_card_site" translatable="false">sanfalyra.app</string>
+    <string name="recap_card_site" translatable="false">sanfalyra.vercel.app</string>
     <string name="recap_card_made_here">Made on my phone</string>
     <string name="recap_card_my_year">My %1$s on SanfaLyra</string>
     <string name="recap_card_top_songs">Top songs</string>

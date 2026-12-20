@@ -20,16 +20,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,16 +47,21 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.OndemandVideo
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,14 +70,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -106,6 +124,7 @@ import com.dd3boh.outertune.ui.utils.GlassSpec
 import com.dd3boh.outertune.ui.utils.LocalGlassStill
 import com.dd3boh.outertune.utils.StreamFamily
 import com.dd3boh.outertune.utils.YTPlayerUtils
+import com.dd3boh.outertune.utils.makeTimeString
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.zionhuang.innertube.YouTube
@@ -685,13 +704,28 @@ fun VideoPlayerStage(
     }
 
     var fullscreenFill by remember { mutableStateOf(false) }
+    val overlayShadow = remember {
+        Shadow(
+            color = Color.Black.copy(alpha = 0.85f),
+            offset = Offset(0f, 1.5f),
+            blurRadius = 8f,
+        )
+    }
 
-    Box(
+    BoxWithConstraints(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
+            .clipToBounds()
     ) {
+        val aspect = (streamInfo?.aspectRatio ?: (16f / 9f)).coerceIn(0.5f, 2.4f)
+        val (cardWidth, cardHeight) = computeFittedStageSize(
+            maxWidth = maxWidth,
+            maxHeight = if (constraints.hasBoundedHeight) maxHeight else Dp.Infinity,
+            aspect = aspect,
+        )
+
         // Ambient Glow behind video card (subtle YouTube Ambient Mode effect)
         if (errorMessage == null && !mediaMetadata.thumbnailUrl.isNullOrBlank()) {
             AsyncImage(
@@ -699,22 +733,20 @@ fun VideoPlayerStage(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(streamInfo?.aspectRatio ?: (16f / 9f))
+                    .size(width = cardWidth, height = cardHeight)
                     .graphicsLayer {
-                        scaleX = 1.06f
-                        scaleY = 1.12f
+                        scaleX = 1.05f
+                        scaleY = 1.08f
                     }
-                    .blur(28.dp)
-                    .alpha(0.32f)
+                    .blur(26.dp)
+                    .alpha(0.30f)
             )
         }
 
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(streamInfo?.aspectRatio ?: (16f / 9f))
+                .size(width = cardWidth, height = cardHeight)
                 .clip(stageShape)
                 .background(SanfaObsidian)
                 .border(1.dp, SanfaCoolGray.copy(alpha = 0.3f), stageShape)
@@ -834,7 +866,7 @@ fun VideoPlayerStage(
                 )
             }
 
-            // Double-tap ±10s seek indicator badge
+            // Double-tap ±10s seek indicator (transparent with crisp drop shadow)
             AnimatedVisibility(
                 visible = seekFeedback != null,
                 enter = fadeIn(tween(120)),
@@ -845,35 +877,45 @@ fun VideoPlayerStage(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(SanfaObsidian.copy(alpha = 0.78f))
-                        .border(0.8.dp, SanfaSilverFrost.copy(alpha = 0.35f), CircleShape)
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
                 ) {
                     if (seekFeedback == -10) {
-                        Icon(
+                        ShadowedVideoIcon(
                             imageVector = Icons.Rounded.FastRewind,
                             contentDescription = null,
-                            tint = SanfaPureWhite,
-                            modifier = Modifier.size(16.dp)
+                            size = 20.dp,
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text("-10s", color = SanfaPureWhite, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "-10s",
+                            color = SanfaPureWhite,
+                            style = TextStyle(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                shadow = overlayShadow,
+                            ),
+                        )
                     } else {
-                        Text("+10s", color = SanfaPureWhite, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "+10s",
+                            color = SanfaPureWhite,
+                            style = TextStyle(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                shadow = overlayShadow,
+                            ),
+                        )
                         Spacer(Modifier.width(4.dp))
-                        Icon(
+                        ShadowedVideoIcon(
                             imageVector = Icons.Rounded.FastForward,
                             contentDescription = null,
-                            tint = SanfaPureWhite,
-                            modifier = Modifier.size(16.dp)
+                            size = 20.dp,
                         )
                     }
                 }
             }
 
-            // Minimal tap-to-reveal overlay (clean SS3 look when idle)
+            // Minimal tap-to-reveal overlay: permanent No Background + Drop Shadow
             AnimatedVisibility(
                 visible = showOverlay && streamInfo != null && !isLoading,
                 enter = fadeIn(),
@@ -883,8 +925,16 @@ fun VideoPlayerStage(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.28f))
-                        .padding(10.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Black.copy(alpha = 0.08f),
+                                    Color.Transparent,
+                                    Color.Black.copy(alpha = 0.36f),
+                                )
+                            )
+                        )
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
                 ) {
                     if (streamInfo?.hasOwnAudio == true && streamInfo?.syncedWithMainAudio == false) {
                         var vpPlaying by remember { mutableStateOf(videoPlayer.isPlaying) }
@@ -896,70 +946,48 @@ fun VideoPlayerStage(
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .size(48.dp)
-                                .clip(CircleShape)
-                                .background(SanfaObsidian.copy(alpha = 0.65f))
-                                .border(1.dp, SanfaSilverFrost.copy(alpha = 0.35f), CircleShape)
                                 .clickable {
                                     if (videoPlayer.isPlaying) videoPlayer.pause() else videoPlayer.play()
                                     vpPlaying = videoPlayer.isPlaying
                                 }
                         ) {
-                            Icon(
+                            ShadowedVideoIcon(
                                 imageVector = if (vpPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                 contentDescription = null,
-                                tint = SanfaPureWhite,
-                                modifier = Modifier.size(28.dp)
+                                size = 34.dp,
                             )
                         }
                     }
 
-                    // Tap-to-cycle resolution pill (keeps previous frame visible while switching in the same ExoPlayer)
-                    val info = streamInfo
-                    val variants = info?.variants.orEmpty()
-                    val badgeLabel = info?.qualityLabel ?: videoQuality.shortLabel
-                    Text(
-                        text = badgeLabel,
-                        color = SanfaPureWhite,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .clip(CircleShape)
-                            .background(SanfaObsidian.copy(alpha = 0.72f))
-                            .border(0.8.dp, SanfaSilverFrost.copy(alpha = 0.35f), CircleShape)
-                            .clickable(enabled = variants.size > 1) {
-                                if (info != null && variants.size > 1) {
-                                    val idx = variants.indexOfFirst { it.height == info.currentHeight || it.streamUrl == info.streamUrl }
-                                    val next = variants[(idx + 1) % variants.size]
-                                    isBuffering = true
-                                    val updated = info.copy(
-                                        streamUrl = next.streamUrl,
-                                        qualityLabel = next.qualityLabel,
-                                        currentHeight = next.height,
-                                    )
-                                    VideoStreamCache.putResolved(mediaMetadata.id, updated)
-                                    streamInfo = updated
-                                    onVideoQualityChange(VideoQuality.forHeight(next.height))
-                                }
-                            }
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    // Tap-to-cycle resolution label (transparent + drop shadow)
+                    QualityCycleLabel(
+                        info = streamInfo,
+                        fallbackLabel = videoQuality.shortLabel,
+                        textShadow = overlayShadow,
+                        fontSize = 12.sp,
+                        onCycle = { updated, chosenQuality ->
+                            isBuffering = true
+                            VideoStreamCache.putResolved(mediaMetadata.id, updated)
+                            streamInfo = updated
+                            onVideoQualityChange(chosenQuality)
+                        },
+                        modifier = Modifier.align(Alignment.BottomStart),
                     )
 
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(SanfaObsidian.copy(alpha = 0.65f))
-                            .border(1.dp, SanfaCoolGray.copy(alpha = 0.4f), CircleShape)
-                            .clickable { isFullscreen = true }
+                            .size(36.dp)
+                            .clickable {
+                                showOverlay = false
+                                isFullscreen = true
+                            }
                     ) {
-                        Icon(
+                        ShadowedVideoIcon(
                             imageVector = Icons.Rounded.Fullscreen,
                             contentDescription = "Fullscreen",
-                            tint = SanfaPureWhite,
-                            modifier = Modifier.size(20.dp)
+                            size = 24.dp,
                         )
                     }
                 }
@@ -968,16 +996,87 @@ fun VideoPlayerStage(
     }
 
     if (isFullscreen && streamInfo != null) {
+        val canSkipPrev by playerConnection.canSkipPrevious.collectAsState()
+        val canSkipNext by playerConnection.canSkipNext.collectAsState()
+        val isSynced = streamInfo?.syncedWithMainAudio != false
+
+        var showFsOverlay by remember { mutableStateOf(true) }
+        var fsInteractionTick by remember { mutableStateOf(0) }
+        var vpPlaying by remember { mutableStateOf(videoPlayer.isPlaying) }
+        var fsPosition by remember(mediaMetadata.id, isFullscreen) {
+            mutableLongStateOf(if (isSynced) playerConnection.player.currentPosition.coerceAtLeast(0L) else videoPlayer.currentPosition.coerceAtLeast(0L))
+        }
+        var fsDuration by remember(mediaMetadata.id, isFullscreen) {
+            mutableLongStateOf((if (isSynced) playerConnection.player.duration else videoPlayer.duration).coerceAtLeast(0L))
+        }
+        var scrubPosition by remember(mediaMetadata.id, isFullscreen) { mutableStateOf<Long?>(null) }
+        var fsSeekFeedback by remember { mutableStateOf<Int?>(null) }
+        var fsSeekFeedbackTick by remember { mutableStateOf(0) }
+
+        LaunchedEffect(isFullscreen, mediaMetadata.id, isSynced) {
+            while (isFullscreen) {
+                val target = if (isSynced) playerConnection.player else videoPlayer
+                fsPosition = target.currentPosition.coerceAtLeast(0L)
+                val dur = target.duration
+                if (dur > 0L) fsDuration = dur
+                vpPlaying = videoPlayer.isPlaying
+                delay(250L)
+            }
+        }
+        LaunchedEffect(showFsOverlay, fsInteractionTick, isFullscreen, audioIsPlaying, vpPlaying, scrubPosition) {
+            val playingNow = if (isSynced) audioIsPlaying else vpPlaying
+            if (isFullscreen && showFsOverlay && playingNow && scrubPosition == null) {
+                delay(3_500L)
+                showFsOverlay = false
+            }
+        }
+        LaunchedEffect(fsSeekFeedbackTick) {
+            if (fsSeekFeedback != null) {
+                delay(650L)
+                fsSeekFeedback = null
+            }
+        }
+
         Dialog(
             onDismissRequest = { isFullscreen = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            Box(
+            BoxWithConstraints(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black)
+                    .pointerInput(isSynced, videoPlayer) {
+                        detectTapGestures(
+                            onTap = {
+                                showFsOverlay = !showFsOverlay
+                                if (showFsOverlay) fsInteractionTick++
+                            },
+                            onDoubleTap = { offset ->
+                                val deltaMs = if (offset.x < size.width / 2f) -10_000L else 10_000L
+                                val targetPlayer = if (isSynced) playerConnection.player else videoPlayer
+                                val newPos = (targetPlayer.currentPosition + deltaMs).coerceAtLeast(0L)
+                                val dur = targetPlayer.duration
+                                val clampedPos = if (dur > 0L) newPos.coerceAtMost(dur) else newPos
+                                targetPlayer.seekTo(clampedPos)
+                                if (isSynced) {
+                                    videoPlayer.seekTo(clampedPos)
+                                }
+                                fsPosition = clampedPos
+                                fsSeekFeedback = if (deltaMs < 0) -10 else 10
+                                fsSeekFeedbackTick++
+                                fsInteractionTick++
+                            },
+                        )
+                    }
             ) {
+                val fsAspect = (streamInfo?.aspectRatio ?: (16f / 9f)).coerceIn(0.5f, 2.4f)
+                val (fitWidth, fitHeight) = computeFittedStageSize(
+                    maxWidth = maxWidth,
+                    maxHeight = maxHeight,
+                    aspect = fsAspect,
+                )
+
                 AndroidView(
                     factory = { ctx ->
                         TextureView(ctx).apply {
@@ -990,48 +1089,369 @@ fun VideoPlayerStage(
                     modifier = if (fullscreenFill) {
                         Modifier.fillMaxSize()
                     } else {
-                        Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(streamInfo?.aspectRatio ?: (16f / 9f))
+                        Modifier.size(width = fitWidth, height = fitHeight)
                     }
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(20.dp)
-                ) {
-                    Text(
-                        text = if (fullscreenFill) "Fit" else "Fill",
+
+                if (showDelayedSpinner) {
+                    CircularProgressIndicator(
                         color = SanfaPureWhite,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(SanfaDarkSlate.copy(alpha = 0.8f))
-                            .border(1.dp, SanfaCoolGray.copy(alpha = 0.4f), CircleShape)
-                            .clickable { fullscreenFill = !fullscreenFill }
-                            .padding(horizontal = 12.dp, vertical = 9.dp)
+                        trackColor = SanfaDarkSlate.copy(alpha = 0.7f),
+                        strokeWidth = 2.8.dp,
+                        modifier = Modifier.size(40.dp)
                     )
-                    Spacer(Modifier.width(10.dp))
+                }
+
+                // Double-tap ±10s seek indicator in fullscreen (No background + drop shadow)
+                AnimatedVisibility(
+                    visible = fsSeekFeedback != null,
+                    enter = fadeIn(tween(120)),
+                    exit = fadeOut(tween(220)),
+                    modifier = Modifier
+                        .align(if (fsSeekFeedback == -10) Alignment.CenterStart else Alignment.CenterEnd)
+                        .padding(horizontal = 36.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (fsSeekFeedback == -10) {
+                            ShadowedVideoIcon(Icons.Rounded.FastRewind, contentDescription = null, size = 24.dp)
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "-10s",
+                                color = SanfaPureWhite,
+                                style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, shadow = overlayShadow),
+                            )
+                        } else {
+                            Text(
+                                text = "+10s",
+                                color = SanfaPureWhite,
+                                style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, shadow = overlayShadow),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            ShadowedVideoIcon(Icons.Rounded.FastForward, contentDescription = null, size = 24.dp)
+                        }
+                    }
+                }
+
+                // Fullscreen controls overlay (all transparent + drop shadow, auto-hiding)
+                AnimatedVisibility(
+                    visible = showFsOverlay,
+                    enter = fadeIn(tween(180)),
+                    exit = fadeOut(tween(220)),
+                    modifier = Modifier.fillMaxSize()
+                ) {
                     Box(
-                        contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(SanfaDarkSlate.copy(alpha = 0.8f))
-                            .border(1.dp, SanfaCoolGray.copy(alpha = 0.4f), CircleShape)
-                            .clickable { isFullscreen = false }
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Black.copy(alpha = 0.50f),
+                                        Color.Black.copy(alpha = 0.14f),
+                                        Color.Black.copy(alpha = 0.62f),
+                                    )
+                                )
+                            )
+                            .windowInsetsPadding(WindowInsets.systemBars)
+                            .padding(horizontal = 20.dp, vertical = 14.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.FullscreenExit,
-                            contentDescription = "Exit Fullscreen",
-                            tint = SanfaPureWhite,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        // Top bar: Title + Audio/Video Pill (exit fullscreen directly to Audio)
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.CenterStart)
+                                    .fillMaxWidth(0.36f)
+                            ) {
+                                Text(
+                                    text = mediaMetadata.title,
+                                    color = SanfaPureWhite,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = TextStyle(
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        shadow = overlayShadow,
+                                    ),
+                                )
+                                val artistText = mediaMetadata.artists.joinToString(", ") { it.name }
+                                if (artistText.isNotBlank()) {
+                                    Text(
+                                        text = artistText,
+                                        color = SanfaSilverFrost,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = TextStyle(
+                                            fontSize = 12.sp,
+                                            shadow = overlayShadow,
+                                        ),
+                                    )
+                                }
+                            }
+
+                            VideoAudioSegmentedPill(
+                                videoMode = true,
+                                videoAvailable = true,
+                                onVideoModeChange = { wantVideo ->
+                                    if (!wantVideo) {
+                                        isFullscreen = false
+                                        onSwitchToAudio()
+                                    }
+                                },
+                                backdrop = null,
+                                glassIntensity = 0f,
+                                modifier = Modifier.align(Alignment.Center),
+                            )
+                        }
+
+                        // Center transport row: Previous | Play/Pause | Next (No background + drop shadow)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(36.dp),
+                            modifier = Modifier.align(Alignment.Center)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .alpha(if (canSkipPrev) 1f else 0.4f)
+                                    .clickable(enabled = canSkipPrev) {
+                                        playerConnection.loadQueueIfEmpty().seekToPrevious()
+                                        fsInteractionTick++
+                                    }
+                            ) {
+                                ShadowedVideoIcon(
+                                    imageVector = Icons.Rounded.SkipPrevious,
+                                    contentDescription = stringResource(R.string.widget_previous),
+                                    size = 38.dp,
+                                )
+                            }
+
+                            val playingNow = if (isSynced) audioIsPlaying else vpPlaying
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clickable {
+                                        if (isSynced) {
+                                            playerConnection.togglePlayPause()
+                                        } else {
+                                            if (videoPlayer.isPlaying) videoPlayer.pause() else videoPlayer.play()
+                                            vpPlaying = videoPlayer.isPlaying
+                                        }
+                                        fsInteractionTick++
+                                    }
+                            ) {
+                                ShadowedVideoIcon(
+                                    imageVector = if (playingNow) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = null,
+                                    size = 52.dp,
+                                )
+                            }
+
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .alpha(if (canSkipNext) 1f else 0.4f)
+                                    .clickable(enabled = canSkipNext) {
+                                        playerConnection.skipToNext()
+                                        fsInteractionTick++
+                                    }
+                            ) {
+                                ShadowedVideoIcon(
+                                    imageVector = Icons.Rounded.SkipNext,
+                                    contentDescription = stringResource(R.string.widget_next),
+                                    size = 38.dp,
+                                )
+                            }
+                        }
+
+                        // Bottom bar: SeekBar + timestamps + Quality + Fit/Fill + Exit Fullscreen (all No background)
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                        ) {
+                            val activePos = scrubPosition ?: fsPosition
+                            val sliderMax = fsDuration.coerceAtLeast(1L).toFloat()
+                            Slider(
+                                value = activePos.coerceIn(0L, fsDuration.coerceAtLeast(1L)).toFloat(),
+                                valueRange = 0f..sliderMax,
+                                onValueChange = { value ->
+                                    scrubPosition = value.toLong()
+                                    fsInteractionTick++
+                                },
+                                onValueChangeFinished = {
+                                    scrubPosition?.let { targetMs ->
+                                        val targetPlayer = if (isSynced) playerConnection.player else videoPlayer
+                                        targetPlayer.seekTo(targetMs)
+                                        if (isSynced) {
+                                            videoPlayer.seekTo(targetMs)
+                                        }
+                                        fsPosition = targetMs
+                                    }
+                                    scrubPosition = null
+                                    fsInteractionTick++
+                                },
+                                colors = SliderDefaults.colors(
+                                    thumbColor = SanfaPureWhite,
+                                    activeTrackColor = SanfaPureWhite,
+                                    inactiveTrackColor = SanfaPureWhite.copy(alpha = 0.28f),
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "${makeTimeString(activePos)} / ${makeTimeString(fsDuration)}",
+                                        color = SanfaPureWhite,
+                                        style = TextStyle(
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            shadow = overlayShadow,
+                                        ),
+                                    )
+                                    Spacer(Modifier.width(14.dp))
+                                    QualityCycleLabel(
+                                        info = streamInfo,
+                                        fallbackLabel = videoQuality.shortLabel,
+                                        textShadow = overlayShadow,
+                                        fontSize = 13.sp,
+                                        onCycle = { updated, chosenQuality ->
+                                            isBuffering = true
+                                            VideoStreamCache.putResolved(mediaMetadata.id, updated)
+                                            streamInfo = updated
+                                            onVideoQualityChange(chosenQuality)
+                                            fsInteractionTick++
+                                        },
+                                    )
+                                }
+
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = if (fullscreenFill) "Fit" else "Fill",
+                                        color = SanfaPureWhite,
+                                        style = TextStyle(
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            shadow = overlayShadow,
+                                        ),
+                                        modifier = Modifier
+                                            .clickable {
+                                                fullscreenFill = !fullscreenFill
+                                                fsInteractionTick++
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clickable { isFullscreen = false }
+                                    ) {
+                                        ShadowedVideoIcon(
+                                            imageVector = Icons.Rounded.FullscreenExit,
+                                            contentDescription = "Exit Fullscreen",
+                                            size = 26.dp,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
+}
+
+private fun computeFittedStageSize(
+    maxWidth: Dp,
+    maxHeight: Dp,
+    aspect: Float,
+): Pair<Dp, Dp> {
+    val safeW = maxWidth.coerceAtLeast(120.dp)
+    if (maxHeight == Dp.Infinity || maxHeight <= 0.dp) {
+        return safeW to (safeW / aspect).coerceAtLeast(72.dp)
+    }
+    val widthFromHeight = maxHeight * aspect
+    return if (widthFromHeight < safeW) {
+        widthFromHeight.coerceAtLeast(120.dp) to maxHeight
+    } else {
+        safeW to (safeW / aspect).coerceAtLeast(72.dp)
+    }
+}
+
+@Composable
+private fun ShadowedVideoIcon(
+    imageVector: ImageVector,
+    contentDescription: String?,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    tint: Color = SanfaPureWhite,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+    ) {
+        Icon(
+            imageVector = imageVector,
+            contentDescription = null,
+            tint = Color.Black.copy(alpha = 0.65f),
+            modifier = Modifier
+                .size(size)
+                .offset(x = 0.dp, y = 1.5.dp)
+        )
+        Icon(
+            imageVector = imageVector,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(size)
+        )
+    }
+}
+
+@Composable
+private fun QualityCycleLabel(
+    info: YTPlayerUtils.VideoStreamInfo?,
+    fallbackLabel: String,
+    textShadow: Shadow,
+    fontSize: TextUnit,
+    onCycle: (YTPlayerUtils.VideoStreamInfo, VideoQuality) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val variants = info?.variants.orEmpty()
+    val badgeLabel = info?.qualityLabel ?: fallbackLabel
+    Text(
+        text = badgeLabel,
+        color = SanfaPureWhite,
+        style = TextStyle(
+            fontSize = fontSize,
+            fontWeight = FontWeight.SemiBold,
+            shadow = textShadow,
+        ),
+        modifier = modifier
+            .clickable(enabled = variants.size > 1) {
+                if (info != null && variants.size > 1) {
+                    val idx = variants.indexOfFirst { it.height == info.currentHeight || it.streamUrl == info.streamUrl }
+                    val next = variants[(idx + 1) % variants.size]
+                    val updated = info.copy(
+                        streamUrl = next.streamUrl,
+                        qualityLabel = next.qualityLabel,
+                        currentHeight = next.height,
+                    )
+                    onCycle(updated, VideoQuality.forHeight(next.height))
+                }
+            }
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+    )
 }

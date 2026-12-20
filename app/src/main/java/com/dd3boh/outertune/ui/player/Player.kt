@@ -172,8 +172,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -277,7 +278,6 @@ import com.dd3boh.outertune.constants.TabletUiKey
 import com.dd3boh.outertune.constants.SwipeToDismissPlayerKey
 import com.dd3boh.outertune.constants.PlayerGlassIntensityKey
 import com.dd3boh.outertune.constants.PlayerLiquidGlassKey
-import com.dd3boh.outertune.constants.PlayerVideoModeKey
 import com.dd3boh.outertune.constants.PlayerVideoQualityKey
 import com.dd3boh.outertune.constants.VideoQuality
 import com.dd3boh.outertune.extensions.metadata
@@ -458,7 +458,15 @@ fun BottomSheetPlayer(
     val onBackgroundColor = onPlayerBackground(playerBackground, useDarkTheme)
 
     var showLyrics by rememberPreference(ShowLyricsKey, defaultValue = false)
-    var videoMode by rememberPreference(PlayerVideoModeKey, defaultValue = false)
+    val externalPlayEpoch by playerConnection.externalPlayEpoch.collectAsState()
+    var lastSeenPlayEpoch by rememberSaveable { mutableLongStateOf(externalPlayEpoch) }
+    var videoMode by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(externalPlayEpoch) {
+        if (externalPlayEpoch != lastSeenPlayEpoch) {
+            lastSeenPlayEpoch = externalPlayEpoch
+            videoMode = false
+        }
+    }
     val videoQuality by rememberEnumPreference(PlayerVideoQualityKey, defaultValue = VideoQuality.Q_480P)
     val videoAvailable = mediaMetadata?.isLocal == false
     val isVideoActive = videoMode && videoAvailable && !showLyrics && state.isExpanded
@@ -2201,80 +2209,81 @@ fun BottomSheetPlayer(
                 val coverSide = landscapeCoverSide(LocalConfiguration.current.smallestScreenWidthDp.dp)
                 Row(modifier = Modifier.fillMaxSize()) {
                     // The queue sheet's peek is reserved on the controls column alone, not on this
-                    // Row. The arrow is horizontally centred on the window, well clear of the
-                    // artwork's half, so making the artwork dodge it vertically only wasted height.
-                    // CenterStart rather than Center: the artwork hugs the inner edge instead of
-                    // floating in the middle of its half.
-                    BoxWithConstraints(
-                        contentAlignment = Alignment.CenterStart,
+                    // Row. Keep the Audio/Video pill cleanly above the stage/artwork so it never
+                    // disappears in Audio mode or gets overlapped when rotated to landscape.
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .weight(1f)
+                            .fillMaxHeight()
                             .nestedScroll(state.preUpPostDownNestedScrollConnection)
                     ) {
-                        Log.v(TAG, "PLR-3.2a")
-                        val videoMeta = mediaMetadata
-                        if (isVideoActive && videoMeta != null) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.fillMaxSize()
-                            ) {
+                        if (mediaMetadata != null) {
+                            VideoAudioSegmentedPill(
+                                videoMode = videoMode && videoAvailable && !showLyrics,
+                                videoAvailable = videoAvailable,
+                                onVideoModeChange = { wantVideo ->
+                                    videoMode = wantVideo
+                                    if (wantVideo) showLyrics = false
+                                },
+                                backdrop = buttonBackdrop,
+                                glassIntensity = glassIntensity,
+                                modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)
+                            )
+                        }
+                        BoxWithConstraints(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .clipToBounds()
+                        ) {
+                            Log.v(TAG, "PLR-3.2a")
+                            val videoMeta = mediaMetadata
+                            if (isVideoActive && videoMeta != null) {
                                 VideoPlayerStage(
                                     mediaMetadata = videoMeta,
                                     playerConnection = playerConnection,
                                     isSheetExpanded = state.isExpanded,
                                     onSwitchToAudio = { videoMode = false },
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxSize()
                                 )
-                                VideoAudioSegmentedPill(
-                                    videoMode = videoMode,
-                                    videoAvailable = videoAvailable,
-                                    onVideoModeChange = { wantVideo ->
-                                        videoMode = wantVideo
-                                        if (wantVideo) showLyrics = false
-                                    },
-                                    backdrop = buttonBackdrop,
-                                    glassIntensity = glassIntensity,
-                                    modifier = Modifier
-                                        .align(Alignment.TopCenter)
-                                        .padding(top = 8.dp)
-                                )
-                            }
-                        } else if (!swipeToSkip) {
-                            Thumbnail(
-                                sliderPositionProvider = { sliderPosition },
-                                modifier = Modifier
-//                                .width(horizontalLazyGridItemWidth)
-                                    .animateContentSize(),
-                                showLyricsOnClick = true,
-                                customMediaMetadata = mediaMetadata,
-                                maxSide = coverSide,
-                                lyricsBottomPadding = queueClearance,
-                                onSignIn = leaveForSignIn,
-                                onProxy = leaveForProxy,
-                                onReport = reportError,
-                            )
-                        } else {
-                            SwipeableArtwork(
-                                mediaItems = mediaItems,
-                                currentIndex = currentMediaIndex,
-                                scrollable = state.isExpanded,
-                                expanded = state.isExpanded,
-                                contentPadding = PaddingValues(vertical = 16.dp),
-                                onSkip = { forward -> skipFromArtwork(playerConnection, forward) },
-                            ) {
+                            } else if (!swipeToSkip) {
                                 Thumbnail(
                                     sliderPositionProvider = { sliderPosition },
                                     modifier = Modifier
-                                        .width(maxWidth)
                                         .animateContentSize(),
                                     showLyricsOnClick = true,
-                                    customMediaMetadata = it,
+                                    customMediaMetadata = mediaMetadata,
                                     maxSide = coverSide,
                                     lyricsBottomPadding = queueClearance,
                                     onSignIn = leaveForSignIn,
                                     onProxy = leaveForProxy,
                                     onReport = reportError,
                                 )
+                            } else {
+                                SwipeableArtwork(
+                                    mediaItems = mediaItems,
+                                    currentIndex = currentMediaIndex,
+                                    scrollable = state.isExpanded,
+                                    expanded = state.isExpanded,
+                                    contentPadding = PaddingValues(vertical = 12.dp),
+                                    onSkip = { forward -> skipFromArtwork(playerConnection, forward) },
+                                ) {
+                                    Thumbnail(
+                                        sliderPositionProvider = { sliderPosition },
+                                        modifier = Modifier
+                                            .width(maxWidth)
+                                            .animateContentSize(),
+                                        showLyricsOnClick = true,
+                                        customMediaMetadata = it,
+                                        maxSide = coverSide,
+                                        lyricsBottomPadding = queueClearance,
+                                        onSignIn = leaveForSignIn,
+                                        onProxy = leaveForProxy,
+                                        onReport = reportError,
+                                    )
+                                }
                             }
                         }
                     }
@@ -2374,10 +2383,25 @@ fun BottomSheetPlayer(
                             glassIntensity = glassIntensity,
                             modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
                         )
+                    } else if (mediaMetadata != null) {
+                        VideoAudioSegmentedPill(
+                            videoMode = videoMode && videoAvailable && !showLyrics,
+                            videoAvailable = videoAvailable,
+                            onVideoModeChange = { wantVideo ->
+                                videoMode = wantVideo
+                                if (wantVideo) showLyrics = false
+                            },
+                            backdrop = buttonBackdrop,
+                            glassIntensity = glassIntensity,
+                            modifier = Modifier
+                                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                                .padding(top = 4.dp, bottom = 4.dp)
+                        )
                     }
                     val coverBox: @Composable (Modifier) -> Unit = { boxModifier -> BoxWithConstraints(
                         contentAlignment = Alignment.Center,
                         modifier = boxModifier
+                            .clipToBounds()
                             .nestedScroll(state.preUpPostDownNestedScrollConnection)
                     ) {
                         Log.v(TAG, "PLR-3.2b")
@@ -2390,7 +2414,7 @@ fun BottomSheetPlayer(
                                 playerConnection = playerConnection,
                                 isSheetExpanded = state.isExpanded,
                                 onSwitchToAudio = { videoMode = false },
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxSize()
                             )
                         } else if (!swipeToSkip) {
                             Thumbnail(
