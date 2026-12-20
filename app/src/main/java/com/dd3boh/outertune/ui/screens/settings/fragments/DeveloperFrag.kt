@@ -241,9 +241,9 @@ fun ColumnScope.DeveloperFrag(navController: NavController) {
             )
         }
         if (BuildConfig.PREVIEW_FEATURES && Unreleased.RECAP) {
-            // The InterTune Recap on demand, and its reveal day brought forward: see RecapCalendar.
+            // The SanfaLyra Recap on demand, and its reveal day brought forward: see RecapCalendar.
             PreferenceEntry(
-                title = { Text("DEBUG: Open the InterTune Recap") },
+                title = { Text("DEBUG: Open the SanfaLyra Recap") },
                 description = "This year's, from this phone's listening as it is now.",
                 icon = { Icon(Icons.Rounded.AutoAwesome, null) },
                 onClick = { RecapDoor.open(LocalDate.now().year) },

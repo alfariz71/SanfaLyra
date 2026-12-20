@@ -3383,7 +3383,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="recap_note_full">That\'s your note for this year. Next year\'s Recap opens it for you.</string>
     <string name="recap_note_failed">Couldn\'t seal your note. The phone may be out of space: free some up and tap Seal it again.</string>
     <string name="recap_thanks_title" translatable="false">Thank you</string>
-    <string name="recap_thanks_words" translatable="false">Thank you for using InterTune this year. It\'s a small project I make in my free time, and I\'ve loved every bit of it (still do!). Thank you for reporting bugs, sharing ideas and translating, and a big thank you to everyone who donated. You\'re the reason it keeps going!</string>
+    <string name="recap_thanks_words" translatable="false">Thank you for using SanfaLyra this year. It\'s a small project I make in my free time, and I\'ve loved every bit of it (still do!). Thank you for reporting bugs, sharing ideas and translating, and a big thank you to everyone who donated. You\'re the reason it keeps going!</string>
     <string name="recap_thanks_signature" translatable="false">Mel</string>
     <string name="recap_see_you_first">See you next December. %1$s, your first song here, plays you out.</string>
     <string name="recap_see_you_year">See you next December. %1$s, your first song this year, plays you out.</string>
@@ -3511,7 +3511,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="metrolist_import_done_title">Imported from Metrolist</string>
     <string name="metrolist_import_done">New songs: %1$d\nNewly liked: %2$d\nNew in your library: %3$d\nNew playlists: %4$d\nPlays added: %5$d</string>
     <string name="metrolist_import_not_metrolist">This isn\'t a Metrolist backup. In Metrolist, make one under Settings, Backup and restore.</string>
-    <string name="metrolist_import_ours">This is an InterTune or OuterTune backup. Use Restore for it.</string>
+    <string name="metrolist_import_ours">This is a SanfaLyra or OuterTune backup. Use Restore for it.</string>
     <string name="metrolist_import_too_old">This backup comes from InnerTune or an older Metrolist. For InnerTune\'s, use Restore. For Metrolist, update it and make a new backup.</string>
     <string name="metrolist_import_other_file">Choose another file</string>
     <string name="metrolist_import_failed">Couldn\'t read this backup</string>

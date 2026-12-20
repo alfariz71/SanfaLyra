@@ -3183,7 +3183,7 @@
     <string name="recap_note_failed">Impossible de sceller votre mot : le téléphone manque peut-être de place. Libérez-en un peu, puis touchez Sceller à nouveau.</string>
     <string name="recap_thanks_title">Merci</string>
     <!-- The thank-you words and their signature: his, approved in English and in French on 25 Oct 2026. -->
-    <string name="recap_thanks_words">Merci d\'avoir utilisé InterTune cette année. C\'est un petit projet que je fais sur mon temps libre, et j\'ai adoré chaque moment (et c\'est toujours le cas !). Merci pour vos signalements de bugs, vos idées et vos traductions, et un grand merci à tous ceux qui ont fait un don. C\'est grâce à vous que ça continue !</string>
+    <string name="recap_thanks_words">Merci d\'avoir utilisé SanfaLyra cette année. C\'est un petit projet que je fais sur mon temps libre, et j\'ai adoré chaque moment (et c\'est toujours le cas !). Merci pour vos signalements de bugs, vos idées et vos traductions, et un grand merci à tous ceux qui ont fait un don. C\'est grâce à vous que ça continue !</string>
     <string name="recap_thanks_signature">Mel</string>
     <string name="recap_see_you_first">Rendez-vous en décembre prochain. %1$s, votre premier titre ici, vous raccompagne.</string>
     <string name="recap_see_you_year">Rendez-vous en décembre prochain. %1$s, votre premier titre de l\'année, vous raccompagne.</string>
@@ -3313,7 +3313,7 @@
     <string name="metrolist_import_done_title">Importé depuis Metrolist</string>
     <string name="metrolist_import_done">Nouveaux titres : %1$d\nNouveaux titres aimés : %2$d\nAjoutés à votre bibliothèque : %3$d\nNouvelles playlists : %4$d\nÉcoutes ajoutées : %5$d</string>
     <string name="metrolist_import_not_metrolist">Ce n\'est pas une sauvegarde Metrolist. Dans Metrolist, créez-en une dans Paramètres, Sauvegarde et restauration.</string>
-    <string name="metrolist_import_ours">C\'est une sauvegarde InterTune ou OuterTune. Utilisez Restaurer.</string>
+    <string name="metrolist_import_ours">C\'est une sauvegarde SanfaLyra ou OuterTune. Utilisez Restaurer.</string>
     <string name="metrolist_import_too_old">Cette sauvegarde vient d\'InnerTune ou d\'un ancien Metrolist. Pour celle d\'InnerTune, utilisez Restaurer. Pour Metrolist, mettez-le à jour et faites une nouvelle sauvegarde.</string>
     <string name="metrolist_import_other_file">Choisir un autre fichier</string>
     <string name="metrolist_import_failed">Impossible de lire cette sauvegarde</string>

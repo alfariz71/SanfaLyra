@@ -105,7 +105,7 @@ internal fun installedFrom(installer: String?, initiator: String?, ownPackage: S
     }
     val from = when {
         installer == null || installer in ANDROIDS_INSTALLERS -> "a file, installed by hand"
-        phonesInstaller(installer) -> "a file, or InterTune's updater through $installer"
+        phonesInstaller(installer) -> "a file, or SanfaLyra's updater through $installer"
         else -> nameOf(installer, ownPackage)
     }
     if (initiator == null || initiator == installer || phonesInstaller(initiator)) return from
@@ -161,7 +161,7 @@ internal fun installedByUpdater(note: String?, versionCode: Long, lastUpdateTime
 }
 
 private fun nameOf(pkg: String, ownPackage: String): String =
-    if (pkg == ownPackage) "InterTune's updater, from GitHub"
+    if (pkg == ownPackage) "SanfaLyra's updater, from GitHub"
     else FDROID_CLIENTS[pkg] ?: NAMED_INSTALLERS[pkg] ?: "another app ($pkg)"
 
 /** The page F-Droid clients open to the app's own entry. */

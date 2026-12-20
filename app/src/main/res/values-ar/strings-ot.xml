@@ -333,7 +333,7 @@
     <string name="min_playback_duration_short">ما مقدار ما يجب تشغيله من الأغنية حتى تُحتسب استماعاً.</string>
     <string name="throttle_banner_title">أوقف YouTube هذا الاتصال مؤقتاً</string>
     <string name="help_discord">سيرفر ديسكورد الرسمي</string>
-    <string name="help_translate">ساعد علي ترجمة intertune (بweblate)</string>
+    <string name="help_translate">ساعد علي ترجمة SanfaLyra (بweblate)</string>
     <string name="back">إلي الخلف ⁨⁩⁩</string>
     <string name="library_filter">فلتر المكتبة</string>
     <string name="queue_default_name">قائمة الأنتظار</string>

@@ -3,5 +3,5 @@
      experiments/features/recap/thanks-1124 (source and review). The rest of the Recap is held from translators. -->
 <resources>
     <string name="recap_thanks_title">Terima kasih</string>
-    <string name="recap_thanks_words">Terima kasih sudah menggunakan InterTune tahun ini. Ini proyek kecil yang saya kerjakan di waktu luang, dan saya menikmati setiap momennya (sampai sekarang pun masih!). Terima kasih sudah melaporkan bug, berbagi ide, dan membantu menerjemahkan, serta terima kasih banyak untuk semua yang sudah berdonasi. Berkat Anda semua, proyek ini terus berjalan!</string>
+    <string name="recap_thanks_words">Terima kasih sudah menggunakan SanfaLyra tahun ini. Ini proyek kecil yang saya kerjakan di waktu luang, dan saya menikmati setiap momennya (sampai sekarang pun masih!). Terima kasih sudah melaporkan bug, berbagi ide, dan membantu menerjemahkan, serta terima kasih banyak untuk semua yang sudah berdonasi. Berkat Anda semua, proyek ini terus berjalan!</string>
 </resources>

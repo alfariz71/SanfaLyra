@@ -1154,56 +1154,36 @@ fun VideoPlayerStage(
                             .windowInsetsPadding(WindowInsets.systemBars)
                             .padding(horizontal = 20.dp, vertical = 14.dp)
                     ) {
-                        // Top bar: Title + Audio/Video Pill (exit fullscreen directly to Audio)
-                        Box(
+                        // Top bar: Full-width Title & Artist in fullscreen video (no Audio/Video pill)
+                        Column(
                             modifier = Modifier
-                                .align(Alignment.TopCenter)
+                                .align(Alignment.TopStart)
                                 .fillMaxWidth()
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .align(Alignment.CenterStart)
-                                    .fillMaxWidth(0.36f)
-                            ) {
+                            Text(
+                                text = mediaMetadata.title,
+                                color = SanfaPureWhite,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = TextStyle(
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    shadow = overlayShadow,
+                                ),
+                            )
+                            val artistText = mediaMetadata.artists.joinToString(", ") { it.name }
+                            if (artistText.isNotBlank()) {
                                 Text(
-                                    text = mediaMetadata.title,
-                                    color = SanfaPureWhite,
+                                    text = artistText,
+                                    color = SanfaSilverFrost,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     style = TextStyle(
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp,
                                         shadow = overlayShadow,
                                     ),
                                 )
-                                val artistText = mediaMetadata.artists.joinToString(", ") { it.name }
-                                if (artistText.isNotBlank()) {
-                                    Text(
-                                        text = artistText,
-                                        color = SanfaSilverFrost,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = TextStyle(
-                                            fontSize = 12.sp,
-                                            shadow = overlayShadow,
-                                        ),
-                                    )
-                                }
                             }
-
-                            VideoAudioSegmentedPill(
-                                videoMode = true,
-                                videoAvailable = true,
-                                onVideoModeChange = { wantVideo ->
-                                    if (!wantVideo) {
-                                        isFullscreen = false
-                                        onSwitchToAudio()
-                                    }
-                                },
-                                backdrop = null,
-                                glassIntensity = 0f,
-                                modifier = Modifier.align(Alignment.Center),
-                            )
                         }
 
                         // Center transport row: Previous | Play/Pause | Next (No background + drop shadow)
