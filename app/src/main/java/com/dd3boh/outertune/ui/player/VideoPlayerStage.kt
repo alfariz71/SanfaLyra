@@ -386,19 +386,21 @@ fun VideoPlayerStage(
     )
 
     val audioIsPlaying by playerConnection.isPlaying.collectAsState()
-    var streamInfo by remember(mediaMetadata.id) {
-        mutableStateOf(VideoStreamCache.getResolved(mediaMetadata.id))
-    }
-    var isLoading by remember(mediaMetadata.id) { mutableStateOf(streamInfo == null) }
-    var isBuffering by remember(mediaMetadata.id) { mutableStateOf(true) }
-    var firstFrameRendered by remember(mediaMetadata.id) { mutableStateOf(false) }
-    var errorMessage by remember(mediaMetadata.id) { mutableStateOf<String?>(null) }
-    var isAudioOnlyTrack by remember(mediaMetadata.id) { mutableStateOf(false) }
+    var streamInfo by remember { mutableStateOf(VideoStreamCache.getResolved(mediaMetadata.id)) }
+    var resolvedForTrackId by remember { mutableStateOf(if (streamInfo != null) mediaMetadata.id else null) }
+    var isLoading by remember { mutableStateOf(streamInfo == null) }
+    var isBuffering by remember { mutableStateOf(true) }
+    var firstFrameRendered by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isAudioOnlyTrack by remember { mutableStateOf(false) }
     var isFullscreen by remember { mutableStateOf(false) }
     var showOverlay by remember { mutableStateOf(false) }
 
     // Fetch video stream URL + available resolutions once per track (reusing cached metadata when possible)
     LaunchedEffect(mediaMetadata.id) {
+        firstFrameRendered = false
+        errorMessage = null
+        isAudioOnlyTrack = false
         val cached = VideoStreamCache.getResolved(mediaMetadata.id)
         if (cached != null) {
             val target = if (cached.variants.isNotEmpty()) {
@@ -419,16 +421,16 @@ fun VideoPlayerStage(
             } else {
                 cached
             }
+            resolvedForTrackId = mediaMetadata.id
             isLoading = false
+            isBuffering = true
             return@LaunchedEffect
         }
 
         isLoading = true
         isBuffering = true
-        firstFrameRendered = false
-        errorMessage = null
-        isAudioOnlyTrack = false
         streamInfo = null
+        resolvedForTrackId = null
         val artistName = mediaMetadata.artists.firstOrNull()?.name.orEmpty()
         val result = withContext(Dispatchers.IO) {
             YTPlayerUtils.resolveVideoStream(
@@ -442,6 +444,7 @@ fun VideoPlayerStage(
         result.onSuccess { info ->
             VideoStreamCache.putResolved(mediaMetadata.id, info)
             streamInfo = info
+            resolvedForTrackId = mediaMetadata.id
             isLoading = false
         }.onFailure { err ->
             isAudioOnlyTrack = err is YTPlayerUtils.AudioOnlyTrackException
@@ -449,6 +452,7 @@ fun VideoPlayerStage(
                 VideoStreamCache.markAudioOnly(mediaMetadata.id)
             }
             errorMessage = err.message ?: "Video unavailable"
+            isFullscreen = false
             isLoading = false
             isBuffering = false
         }
@@ -496,9 +500,9 @@ fun VideoPlayerStage(
     var loadedTrackId by remember { mutableStateOf<String?>(null) }
 
     // Swap media inside the SAME ExoPlayer instance whenever stream URL changes
-    LaunchedEffect(videoPlayer, streamInfo?.streamUrl, mediaMetadata.id) {
+    LaunchedEffect(videoPlayer, streamInfo?.streamUrl, mediaMetadata.id, resolvedForTrackId) {
         val info = streamInfo
-        if (info == null) {
+        if (info == null || resolvedForTrackId != mediaMetadata.id) {
             videoPlayer.stop()
             videoPlayer.clearMediaItems()
             loadedTrackId = null
@@ -786,7 +790,7 @@ fun VideoPlayerStage(
                 )
             }
 
-            if (streamInfo != null && !isFullscreen) {
+            if (!isFullscreen) {
                 AndroidView(
                     factory = { ctx ->
                         TextureView(ctx).apply {

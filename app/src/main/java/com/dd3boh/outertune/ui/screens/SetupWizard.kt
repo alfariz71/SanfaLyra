@@ -554,24 +554,17 @@ fun SetupWizard(
                         when (step) {
                             0 -> { // landing page
                                 Image(
-                                    painter = painterResource(R.drawable.launcher_monochrome),
+                                    painter = painterResource(R.drawable.launcher_foreground),
                                     contentDescription = null,
-                                    colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary, BlendMode.SrcIn),
                                     modifier = Modifier
-                                        // Sized explicitly. Without this it drew at the drawable's
-                                        // intrinsic 108dp, so the one screen that sets the first
-                                        // impression was the one whose hero size was an accident.
                                         .size(112.dp)
                                         .clip(CircleShape)
-                                        .background(
-                                            MaterialTheme.colorScheme.surfaceColorAtElevation(
-                                                NavigationBarDefaults.Elevation
-                                            )
-                                        )
+                                        .background(Color(0xFF0E0F13))
+                                        .border(1.dp, Color(0xFFC4C7CE).copy(alpha = 0.24f), CircleShape)
                                         .clickable {
                                             haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
                                         }
-                                        .padding(16.dp)
+                                        .padding(2.dp)
                                 )
 
                                 Text(

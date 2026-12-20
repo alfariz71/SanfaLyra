@@ -25,6 +25,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -366,26 +367,26 @@ fun ShortSetup(
                                 // No logo in a window too short for it and the five lines both: the lines say more.
                                 if (!beside) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        // The accent glowing behind the logo: the page opens on colour, not on a grey disc.
+                                        // Subtle radial glow behind the SanfaLyra Liquid Glass icon
                                         Box(
                                             modifier = Modifier
                                                 .size(168.dp)
                                                 .background(
                                                     Brush.radialGradient(
-                                                        listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.32f), Color.Transparent)
+                                                        listOf(Color(0xFFC4C7CE).copy(alpha = 0.18f), Color.Transparent)
                                                     ),
                                                     CircleShape,
                                                 )
                                         )
                                         Image(
-                                            painter = painterResource(R.drawable.launcher_monochrome),
+                                            painter = painterResource(R.drawable.launcher_foreground),
                                             contentDescription = null,
-                                            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimaryContainer, BlendMode.SrcIn),
                                             modifier = Modifier
                                                 .size(104.dp)
                                                 .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.primaryContainer)
-                                                .padding(14.dp)
+                                                .background(Color(0xFF0E0F13))
+                                                .border(1.dp, Color(0xFFC4C7CE).copy(alpha = 0.24f), CircleShape)
+                                                .padding(2.dp)
                                         )
                                     }
                                     Spacer(Modifier.height(8.dp))

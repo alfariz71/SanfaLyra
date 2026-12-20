@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -58,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -126,13 +128,15 @@ fun AboutScreen(
     ) {
         // SanfaLyra fork identity + GPL-3.0 attribution to InterTune and OuterTune (FORKS.md).
         Image(
-            painter = painterResource(R.drawable.launcher_monochrome),
+            painter = painterResource(R.drawable.launcher_foreground),
             contentDescription = null,
-            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onBackground, BlendMode.SrcIn),
             modifier = Modifier
+                .size(104.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceColorAtElevation(NavigationBarDefaults.Elevation))
+                .background(Color(0xFF0E0F13))
+                .border(1.dp, Color(0xFFC4C7CE).copy(alpha = 0.24f), CircleShape)
                 .clickable { }
+                .padding(2.dp)
         )
 
         Row(
