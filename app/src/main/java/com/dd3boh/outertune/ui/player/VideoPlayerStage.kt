@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.OndemandVideo
 import androidx.compose.material.icons.rounded.Pause
@@ -368,6 +369,9 @@ fun VideoPlayerStage(
     playerConnection: PlayerConnection,
     isSheetExpanded: Boolean,
     onSwitchToAudio: () -> Unit,
+    showLyrics: Boolean = false,
+    onToggleLyrics: (() -> Unit)? = null,
+    showSubtitleInStage: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -866,6 +870,22 @@ fun VideoPlayerStage(
                 )
             }
 
+            // Compact / landscape live synced subtitle overlay when split pane doesn't fit
+            if (showSubtitleInStage && showLyrics && errorMessage == null && firstFrameRendered) {
+                val inlineLyrics = rememberLiveLyricsState(
+                    playerConnection = playerConnection,
+                    mediaMetadata = mediaMetadata,
+                    active = isSheetExpanded && !isFullscreen,
+                )
+                VideoLyricSubtitleOverlay(
+                    lyrics = inlineLyrics,
+                    fontSize = 14.sp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = if (showOverlay) 36.dp else 10.dp)
+                )
+            }
+
             // Double-tap ±10s seek indicator (transparent with crisp drop shadow)
             AnimatedVisibility(
                 visible = seekFeedback != null,
@@ -1132,6 +1152,24 @@ fun VideoPlayerStage(
                     }
                 }
 
+                // Live synced lyric subtitle in Fullscreen (No background + drop shadow)
+                if (showLyrics && errorMessage == null) {
+                    val fsLyrics = rememberLiveLyricsState(
+                        playerConnection = playerConnection,
+                        mediaMetadata = mediaMetadata,
+                        active = isFullscreen && showLyrics,
+                        overridePositionMs = fsPosition,
+                    )
+                    VideoLyricSubtitleOverlay(
+                        lyrics = fsLyrics,
+                        fontSize = 18.sp,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .windowInsetsPadding(WindowInsets.systemBars)
+                            .padding(bottom = if (showFsOverlay) 98.dp else 24.dp)
+                    )
+                }
+
                 // Fullscreen controls overlay (all transparent + drop shadow, auto-hiding)
                 AnimatedVisibility(
                     visible = showFsOverlay,
@@ -1316,6 +1354,25 @@ fun VideoPlayerStage(
                                 }
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (onToggleLyrics != null) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(38.dp)
+                                                .clickable {
+                                                    onToggleLyrics()
+                                                    fsInteractionTick++
+                                                }
+                                        ) {
+                                            ShadowedVideoIcon(
+                                                imageVector = Icons.Rounded.Lyrics,
+                                                contentDescription = stringResource(R.string.toggle_lyrics),
+                                                size = 22.dp,
+                                                tint = if (showLyrics) SanfaPureWhite else SanfaPureWhite.copy(alpha = 0.50f),
+                                            )
+                                        }
+                                        Spacer(Modifier.width(6.dp))
+                                    }
                                     Text(
                                         text = if (fullscreenFill) "Fit" else "Fill",
                                         color = SanfaPureWhite,

@@ -469,7 +469,7 @@ fun BottomSheetPlayer(
     }
     val videoQuality by rememberEnumPreference(PlayerVideoQualityKey, defaultValue = VideoQuality.Q_480P)
     val videoAvailable = mediaMetadata?.isLocal == false
-    val isVideoActive = videoMode && videoAvailable && !showLyrics && state.isExpanded
+    val isVideoActive = videoMode && videoAvailable && state.isExpanded
     LaunchedEffect(mediaMetadata?.id, state.isExpanded, videoAvailable, videoQuality) {
         val current = mediaMetadata ?: return@LaunchedEffect
         if (state.isExpanded && videoAvailable && !videoMode) {
@@ -1327,7 +1327,7 @@ fun BottomSheetPlayer(
             /** Classic's pins by the title, as many as fit there beside the queue's circle or without it. */
             fun classicPins(queueCircle: Boolean): List<PlayerPin> =
                 PlayerPins.fit(PinPlace.CLASSIC, pins[PinPlace.CLASSIC].orEmpty(), PlayerPins.classicMost(queueCircle))
-                    .filter(pinActions.shown)
+                    .filter { it != PlayerPin.LIKE && pinActions.shown(it) }
 
             val classicButtons: @Composable RowScope.() -> Unit = {
                 Log.v(TAG, "PLR-3.xa")
@@ -1471,7 +1471,7 @@ fun BottomSheetPlayer(
                 Log.v(TAG, "PLR-3.xa")
                 Spacer(modifier = Modifier.width(10.dp))
 
-                val titlePins = pins[PinPlace.CONNECTED_TITLE].orEmpty().filter(pinActions.shown)
+                val titlePins = pins[PinPlace.CONNECTED_TITLE].orEmpty().filter { it != PlayerPin.LIKE && pinActions.shown(it) }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.offset(y = 4.dp)
@@ -2220,12 +2220,9 @@ fun BottomSheetPlayer(
                     ) {
                         if (mediaMetadata != null) {
                             VideoAudioSegmentedPill(
-                                videoMode = videoMode && videoAvailable && !showLyrics,
+                                videoMode = videoMode && videoAvailable,
                                 videoAvailable = videoAvailable,
-                                onVideoModeChange = { wantVideo ->
-                                    videoMode = wantVideo
-                                    if (wantVideo) showLyrics = false
-                                },
+                                onVideoModeChange = { wantVideo -> videoMode = wantVideo },
                                 backdrop = buttonBackdrop,
                                 glassIntensity = glassIntensity,
                                 modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)
@@ -2241,11 +2238,14 @@ fun BottomSheetPlayer(
                             Log.v(TAG, "PLR-3.2a")
                             val videoMeta = mediaMetadata
                             if (isVideoActive && videoMeta != null) {
-                                VideoPlayerStage(
+                                VideoStageWithLyrics(
                                     mediaMetadata = videoMeta,
                                     playerConnection = playerConnection,
                                     isSheetExpanded = state.isExpanded,
+                                    showLyrics = showLyrics,
+                                    onToggleLyrics = toggleLyrics,
                                     onSwitchToAudio = { videoMode = false },
+                                    onBackgroundColor = onBackgroundColor,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             } else if (!swipeToSkip) {
@@ -2372,12 +2372,9 @@ fun BottomSheetPlayer(
                         PlayerTopHeaderBar(
                             onCollapse = { state.collapseSoft() },
                             onMenu = showPlayerMenu,
-                            videoMode = videoMode && videoAvailable && !showLyrics,
+                            videoMode = videoMode && videoAvailable,
                             videoAvailable = videoAvailable,
-                            onVideoModeChange = { wantVideo ->
-                                videoMode = wantVideo
-                                if (wantVideo) showLyrics = false
-                            },
+                            onVideoModeChange = { wantVideo -> videoMode = wantVideo },
                             contentColor = onBackgroundColor,
                             backdrop = buttonBackdrop,
                             glassIntensity = glassIntensity,
@@ -2385,12 +2382,9 @@ fun BottomSheetPlayer(
                         )
                     } else if (mediaMetadata != null) {
                         VideoAudioSegmentedPill(
-                            videoMode = videoMode && videoAvailable && !showLyrics,
+                            videoMode = videoMode && videoAvailable,
                             videoAvailable = videoAvailable,
-                            onVideoModeChange = { wantVideo ->
-                                videoMode = wantVideo
-                                if (wantVideo) showLyrics = false
-                            },
+                            onVideoModeChange = { wantVideo -> videoMode = wantVideo },
                             backdrop = buttonBackdrop,
                             glassIntensity = glassIntensity,
                             modifier = Modifier
@@ -2409,11 +2403,14 @@ fun BottomSheetPlayer(
                         if (compactPlayer && !compactCoverFits(maxHeight)) {
                             // No room for a cover worth the name, so none rather than a sliver.
                         } else if (isVideoActive && videoMeta != null) {
-                            VideoPlayerStage(
+                            VideoStageWithLyrics(
                                 mediaMetadata = videoMeta,
                                 playerConnection = playerConnection,
                                 isSheetExpanded = state.isExpanded,
+                                showLyrics = showLyrics,
+                                onToggleLyrics = toggleLyrics,
                                 onSwitchToAudio = { videoMode = false },
+                                onBackgroundColor = onBackgroundColor,
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else if (!swipeToSkip) {
@@ -2499,7 +2496,6 @@ fun BottomSheetPlayer(
                                     }
                                     queueCircle()
                                     timerCircle()
-                                    likeCircle()
                                     if (menuAtTop) menuCircle()
                                 }
                             }
