@@ -12,6 +12,7 @@ plugins {
     kotlin("android")
     alias(libs.plugins.hilt)
     alias(libs.plugins.kotlin.ksp)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.aboutlibraries)
     // The app's baseline profile: what Android compiles ahead of time. See the baselineProfile block below.

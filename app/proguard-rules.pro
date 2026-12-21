@@ -86,6 +86,9 @@
 -keep class wah.mikooomich.ffMetadataEx.** { *; }
 -keep class com.kyant.taglib.** { *; }
 
+## SanfaLyra Social models and kotlinx.serialization serializers
+-keep class com.dd3boh.outertune.social.** { *; }
+
 ## Quality of life for logs
 -keepclasseswithmembernames class com.dd3boh.outertune.playback.**
 -keepclasseswithmembernames class com.dd3boh.outertune.utils.scanners.**

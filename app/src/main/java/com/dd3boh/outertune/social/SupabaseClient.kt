@@ -104,7 +104,7 @@ class SupabaseClient(private val context: Context) {
                     val refreshed = requestToken(
                         "${SupabaseConfig.URL}/auth/v1/token?grant_type=refresh_token",
                         buildJsonObject { put("refresh_token", existingRefresh) }.toString()
-                    )
+                    ).getOrNull()
                     if (refreshed != null) {
                         saveSession(refreshed)
                         val token = refreshed.accessToken ?: error("Missing access token")
@@ -113,8 +113,7 @@ class SupabaseClient(private val context: Context) {
                     }
                 }
 
-                val signedUp = requestToken("${SupabaseConfig.URL}/auth/v1/signup", "{}")
-                    ?: error("Anonymous auth failed")
+                val signedUp = requestToken("${SupabaseConfig.URL}/auth/v1/signup", "{}").getOrThrow()
                 saveSession(signedUp)
                 val token = signedUp.accessToken ?: error("Missing access token on signup")
                 val uid = signedUp.user?.id ?: error("Missing user id on signup")
@@ -123,7 +122,7 @@ class SupabaseClient(private val context: Context) {
         }
     }
 
-    private fun requestToken(url: String, bodyJson: String): AuthSessionResponse? {
+    private fun requestToken(url: String, bodyJson: String): Result<AuthSessionResponse> {
         val req = Request.Builder()
             .url(url)
             .header("apikey", SupabaseConfig.PUBLISHABLE_KEY)
@@ -135,11 +134,11 @@ class SupabaseClient(private val context: Context) {
                 val raw = res.body?.string().orEmpty()
                 if (!res.isSuccessful) {
                     Log.w(TAG, "Auth call failed (${res.code}): $raw")
-                    return@use null
+                    error("Auth HTTP ${res.code}: $raw")
                 }
                 json.decodeFromString<AuthSessionResponse>(raw)
             }
-        }.getOrNull()
+        }
     }
 
     private suspend fun saveSession(res: AuthSessionResponse) {
