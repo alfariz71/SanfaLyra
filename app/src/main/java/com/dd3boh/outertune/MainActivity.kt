@@ -216,6 +216,7 @@ import com.dd3boh.outertune.playback.MediaControllerViewModel
 import com.dd3boh.outertune.playback.MusicService
 import com.dd3boh.outertune.playback.PlayerConnection
 import com.dd3boh.outertune.search.SystemSearch
+import com.dd3boh.outertune.utils.AddressBook
 import com.dd3boh.outertune.utils.YouTubeLink
 import com.dd3boh.outertune.ui.dialog.RoomLeaveToPlay
 import com.dd3boh.outertune.ui.dialog.TogetherInviteDialog
@@ -1711,12 +1712,22 @@ class MainActivity : ComponentActivity() {
                         val libraryPlaylist = SystemSearch.playlistOf(link)
                         val searchWords = SystemSearch.searchOf(link)
                         val invite = if (togetherAvailable && RoomCode.isInviteLink(link)) RoomCode.parse(link) else null
+                        val friendInviteUsername = AddressBook.parseProfileLink(link)
+                        val chatFriendId = link.takeIf { it.startsWith("sanfalyra://chat/") }
+                            ?.removePrefix("sanfalyra://chat/")
+                            ?.substringBefore('?')
+                            ?.substringBefore('#')
+                            ?.takeIf { it.isNotBlank() }
                         if (invite != null) {
                             if (InviteAnswer.forInvite(invite, connection.service.together.value?.code) == InviteAnswer.Answer.OPEN_ROOM) {
                                 roomScreen = true
                             } else {
                                 togetherInvite = invite
                             }
+                        } else if (chatFriendId != null) {
+                            navController.navigate("chat/$chatFriendId")
+                        } else if (friendInviteUsername != null) {
+                            navController.navigate("friends?add=${friendInviteUsername.urlEncode()}")
                         } else if (libraryPlaylist != null) {
                             navController.navigate("local_playlist/$libraryPlaylist")
                         } else if (SystemSearch.isHeard(link)) {
@@ -3068,6 +3079,7 @@ internal fun launchLink(action: String?, data: String?, text: String?, fromRecen
  */
 internal fun linkOpensPage(link: String): Boolean {
     if (SystemSearch.playlistOf(link) != null || SystemSearch.searchOf(link) != null || SystemSearch.isHeard(link)) return true
+    if (AddressBook.parseProfileLink(link) != null || link.startsWith("sanfalyra://chat/")) return true
     return when (val parsed = YouTubeLink.parse(link)) {
         null -> false
         is YouTubeLink.Video -> !parsed.playNow

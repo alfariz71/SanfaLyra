@@ -42,6 +42,7 @@ import com.dd3boh.outertune.playback.MusicService
 import com.dd3boh.outertune.playback.RoomAsks
 import com.dd3boh.outertune.playback.Varispeed
 import com.dd3boh.outertune.playback.queues.ListQueue
+import com.dd3boh.outertune.social.SocialRepository
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.ReportTrail
 import com.dd3boh.outertune.utils.Throttle
@@ -532,6 +533,27 @@ class TogetherSession(
             }
         }
         scope.launch { pool.events.collect { onIncoming(it) } }
+        SocialRepository.enterRoom(code.tag, code.pretty)
+        scope.launch {
+            SocialRepository.realtime.roomSyncPackets.collect { pkt ->
+                if (pkt.roomTag == code.tag && pkt.senderPubkey != me) {
+                    onIncoming(
+                        Incoming(
+                            event = NostrEvent(
+                                id = "",
+                                pubkey = pkt.senderPubkey,
+                                createdAt = System.currentTimeMillis() / 1000L,
+                                kind = TogetherMessage.KIND,
+                                tags = emptyList(),
+                                content = pkt.sealedPayload,
+                                sig = "",
+                            ),
+                            live = true,
+                        )
+                    )
+                }
+            }
+        }
         // Settings > Listen together, taken as they change, a room under way included.
         scope.launch {
             service.dataStore.data.collect { prefs ->
@@ -646,6 +668,7 @@ class TogetherSession(
             if (repeatTaken) service.exoPlayer.repeatMode = repeatBefore
         }
         pool.stop()
+        SocialRepository.exitRoom()
         notice.hide()
         if (noticeRegistered) runCatching { service.unregisterReceiver(noticeAnswer) }
         noticeRegistered = false
@@ -666,8 +689,10 @@ class TogetherSession(
             if (handOn.handing == null) {
                 ReportTrail.thisRun.room(ReportTrail.Room.CLOSED_HERE)
                 runCatching {
+                    val sealed = code.seal(TogetherMessage.encode(TogetherMessage.End, sender = me))
+                    SocialRepository.realtime.sendRoomSync(code.tag, me, sealed)
                     pool.publish(
-                        NostrEvent.signed(secret, TogetherMessage.KIND, listOf(listOf("t", code.tag)), code.seal(TogetherMessage.encode(TogetherMessage.End, sender = me)))
+                        NostrEvent.signed(secret, TogetherMessage.KIND, listOf(listOf("t", code.tag)), sealed)
                     )
                 }.onFailure { Log.w(TAG, "The end of the room could not be sent", it) }
             }
@@ -684,8 +709,10 @@ class TogetherSession(
      */
     private fun sayBye() {
         runCatching {
+            val sealed = code.seal(TogetherMessage.encode(TogetherMessage.Bye, sender = me))
+            SocialRepository.realtime.sendRoomSync(code.tag, me, sealed)
             pool.publish(
-                NostrEvent.signed(secret, TogetherMessage.KIND, listOf(listOf("t", code.tag)), code.seal(TogetherMessage.encode(TogetherMessage.Bye, sender = me)))
+                NostrEvent.signed(secret, TogetherMessage.KIND, listOf(listOf("t", code.tag)), sealed)
             )
         }.onFailure { Log.w(TAG, "The goodbye could not be sent", it) }
     }
@@ -911,8 +938,12 @@ class TogetherSession(
 
     private fun send(message: TogetherMessage) {
         scope.launch {
+            val sealed = withContext(Dispatchers.Default) {
+                code.seal(TogetherMessage.encode(message, sender = me))
+            }
+            SocialRepository.realtime.sendRoomSync(code.tag, me, sealed)
             val event = withContext(Dispatchers.Default) {
-                NostrEvent.signed(secret, TogetherMessage.KIND, listOf(listOf("t", code.tag)), code.seal(TogetherMessage.encode(message, sender = me)))
+                NostrEvent.signed(secret, TogetherMessage.KIND, listOf(listOf("t", code.tag)), sealed)
             }
             pool.publish(event)
         }

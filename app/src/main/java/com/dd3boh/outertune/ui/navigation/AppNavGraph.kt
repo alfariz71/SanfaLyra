@@ -54,6 +54,8 @@ import com.dd3boh.outertune.ui.screens.SetupWizard
 import com.dd3boh.outertune.ui.screens.ShortSetup
 import com.dd3boh.outertune.ui.utils.AskForMusicOnOpening
 import com.dd3boh.outertune.ui.screens.StatsScreen
+import com.dd3boh.outertune.ui.screens.social.DirectChatScreen
+import com.dd3boh.outertune.ui.screens.social.FriendsScreen
 import com.dd3boh.outertune.ui.screens.YouTubeBrowseScreen
 import com.dd3boh.outertune.ui.screens.artist.ArtistAlbumsScreen
 import com.dd3boh.outertune.ui.screens.artist.ArtistItemsScreen
@@ -202,6 +204,28 @@ fun NavGraphBuilder.appDestinations(
         }
         screen("account") {
             AccountScreen(navController, scrollBehavior)
+        }
+        screen(
+            route = "friends?add={add}",
+            arguments = listOf(
+                navArgument("add") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            )
+        ) {
+            FriendsScreen(navController, addUsername = it.arguments?.getString("add"))
+        }
+        screen(
+            route = "chat/{friendId}",
+            arguments = listOf(
+                navArgument("friendId") {
+                    type = NavType.StringType
+                }
+            )
+        ) {
+            DirectChatScreen(navController, friendId = it.arguments?.getString("friendId").orEmpty())
         }
 
         screen(

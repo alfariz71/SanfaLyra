@@ -107,6 +107,23 @@ object AddressBook {
     private const val SITE = "https://sanfalyra.vercel.app"
     private const val SHARE = "$SITE/s/"
     private const val ROOM = "$SITE/together/"
+    private const val PROFILE = "$SITE/u/"
+
+    fun profileLink(username: String): String = "$PROFILE${username.trim().removePrefix("@").lowercase()}"
+
+    fun parseProfileLink(raw: String): String? {
+        val uri = runCatching { URI(raw.trim()) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase()
+        val host = uri.host?.lowercase()
+        val path = uri.path ?: ""
+        val username = when {
+            scheme == "sanfalyra" && host == "u" -> path.trim('/').substringBefore('/')
+            (scheme == "https" || scheme == "http") && (host == "sanfalyra.vercel.app" || host == "sanfalyra.app") && path.startsWith("/u/") ->
+                path.removePrefix("/u/").trim('/').substringBefore('/')
+            else -> return null
+        }
+        return username.lowercase().takeIf { it.matches(Regex("[a-z0-9_]{3,24}")) }
+    }
 
     /** The names the app has words of its own for (support_discord, support_kofi, support_github, help_discord). */
     const val DISCORD = "Discord"

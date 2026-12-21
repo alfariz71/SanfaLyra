@@ -69,7 +69,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Casino
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Group
+import androidx.compose.runtime.collectAsState
+import com.dd3boh.outertune.social.SocialRepository
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.SdCard
@@ -769,6 +772,7 @@ fun HomeScreen(
 
         ScrollToTopManager(navController, lazylistState)
         val tilesBeside = LocalLandscape.current.active
+        val unreadSocial by SocialRepository.totalUnreadCount.collectAsState()
         LazyColumn(
             state = lazylistState,
             contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
@@ -778,6 +782,7 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                         .fillMaxWidth()
                         .animateItem()
@@ -785,7 +790,7 @@ fun HomeScreen(
                     // Upright each tile has an equal share of the row, its title under its icon.
                     // On its side a share of the row is 200dp, and the row a quarter of the
                     // height: there they are pills at the start, title beside icon.
-                    val tile = if (tilesBeside) Modifier else Modifier.weight(1f)
+                    val tile = if (tilesBeside) Modifier else Modifier.width(68.dp)
                     // One size for the titles: the smallest that any of them needs.
                     val titleSize = remember { SameTextSize() }
                     NavigationTile(
@@ -828,6 +833,16 @@ fun HomeScreen(
                         modifier = tile,
                         beside = tilesBeside,
                         titleSize = titleSize,
+                    )
+
+                    NavigationTile(
+                        title = stringResource(R.string.social_friends_title),
+                        icon = Icons.Rounded.Forum,
+                        onClick = { navController.navigate("friends") },
+                        modifier = tile,
+                        beside = tilesBeside,
+                        titleSize = titleSize,
+                        badgeCount = unreadSocial,
                     )
 
                     if (togetherAvailable) {

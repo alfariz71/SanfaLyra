@@ -1137,6 +1137,15 @@ val VersionCardFoundKey = stringPreferencesKey("versionCardFound")
 /** A random id the card is drawn from where Android gives the app none (VersionCard). Never sent anywhere. */
 val VersionCardIdKey = stringPreferencesKey("versionCardId")
 
+/** Supabase Anonymous Auth & Social Profile keys (SanfaLyra Friends & Chat). */
+val SupabaseAccessTokenKey = stringPreferencesKey("supabaseAccessToken")
+val SupabaseRefreshTokenKey = stringPreferencesKey("supabaseRefreshToken")
+val SupabaseTokenExpiresAtKey = longPreferencesKey("supabaseTokenExpiresAt")
+val SupabaseUserIdKey = stringPreferencesKey("supabaseUserId")
+val SupabaseUsernameKey = stringPreferencesKey("supabaseUsername")
+val SupabaseDisplayNameKey = stringPreferencesKey("supabaseDisplayName")
+val SocialShareListeningKey = booleanPreferencesKey("socialShareListening")
+
 val LanguageCodeToName = mapOf(
     "af" to "Afrikaans",
     "az" to "Azərbaycan",

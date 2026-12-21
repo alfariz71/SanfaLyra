@@ -228,6 +228,8 @@
                 <data android:pathPrefix="/s/" />
                 <data android:path="/together" />
                 <data android:pathPrefix="/together/" />
+                <data android:path="/u" />
+                <data android:pathPrefix="/u/" />
             </intent-filter>
 
             <!-- Youtube filter -->

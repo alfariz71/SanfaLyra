@@ -17,6 +17,7 @@ import com.dd3boh.outertune.playback.MusicService
 import com.dd3boh.outertune.playback.SleepTimerNotification
 import com.dd3boh.outertune.recognition.RecogniseLaterWorker
 import com.dd3boh.outertune.recognition.RecognitionService
+import com.dd3boh.outertune.social.SocialChatNotice
 import com.dd3boh.outertune.together.ProposalNotice
 
 /**
@@ -43,6 +44,7 @@ object ChannelNames {
         BackgroundCheckWorker.CHANNEL_ID to R.string.background_channel,
         ProposalNotice.CHANNEL_ID to R.string.together_proposals_channel,
         RecapAlert.CHANNEL_ID to R.string.recap_name,
+        SocialChatNotice.CHANNEL_ID to R.string.social_notif_channel_chat,
     )
 
     /**

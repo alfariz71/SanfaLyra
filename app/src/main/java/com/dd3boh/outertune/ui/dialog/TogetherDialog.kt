@@ -63,6 +63,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.runtime.LaunchedEffect
+import com.dd3boh.outertune.social.SocialRepository
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
@@ -710,6 +714,10 @@ private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () ->
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        Hairline()
+        SectionLabel(stringResource(R.string.social_room_chat_title))
+        Spacer(Modifier.height(10.dp))
+        RoomChatBox(roomCode = room.code.pretty, myRoomName = room.name, currentSong = song)
         // The host's own switches for the room, who may do what (RoomSettings), the same as in Settings > Listen together.
         if (room.owner) {
             Hairline()
@@ -742,6 +750,110 @@ private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () ->
         // The tour of a room, any time (RoomTour).
         Spacer(Modifier.height(8.dp))
         HowRoomsWork(Modifier.align(Alignment.CenterHorizontally))
+    }
+}
+
+@Composable
+private fun RoomChatBox(roomCode: String, myRoomName: String, currentSong: MediaMetadata?) {
+    val scope = rememberCoroutineScope()
+    val messages by SocialRepository.roomMessages.collectAsState()
+    val myProfile by SocialRepository.myProfile.collectAsState()
+    var draft by rememberSaveable { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            scroll.animateScrollTo(scroll.maxValue)
+        }
+    }
+
+    fun send() {
+        val text = draft.trim()
+        if (text.isEmpty() || sending) return
+        draft = ""
+        scope.launch {
+            sending = true
+            SocialRepository.sendRoomChatMessage(
+                roomCode = roomCode,
+                senderName = myProfile?.displayName ?: myRoomName,
+                body = text,
+                song = currentSong,
+            )
+            sending = false
+        }
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(12.dp),
+        ) {
+            if (messages.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.social_room_chat_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            } else {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 190.dp)
+                        .verticalScroll(scroll),
+                ) {
+                    messages.forEach { msg ->
+                        val mine = myProfile != null && msg.senderId == myProfile?.id
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = msg.senderName,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = msg.body,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    placeholder = { Text(stringResource(R.string.social_room_chat_hint)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { send() }),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f),
+                )
+                FilledIconButton(
+                    enabled = draft.isNotBlank() && !sending,
+                    onClick = ::send,
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null)
+                }
+            }
+        }
     }
 }
 

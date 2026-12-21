@@ -11,7 +11,9 @@ package com.dd3boh.outertune.playback
 
 import kotlin.math.abs
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
+import com.dd3boh.outertune.social.SocialRepository
 import com.dd3boh.outertune.models.blockedArtists
 import com.dd3boh.outertune.models.dontPlaySongs
 import com.dd3boh.outertune.constants.ContextChipKey
@@ -1563,6 +1565,13 @@ class MusicService : MediaLibraryService(),
         }.onFailure { Log.w(TAG, "Could not listen for the sleep timer's buttons", it) }.isSuccess
         // A room this phone was in comes back with this service.
         rejoinSavedRoom()
+        scope.launch {
+            combine(currentMediaMetadata, playingNow, together) { song, playing, room ->
+                Triple(song, playing, room?.code?.pretty)
+            }.collect { (song, playing, roomCode) ->
+                SocialRepository.onPlaybackStateChanged(song, playing, roomCode)
+            }
+        }
 
         // The repair scan must never rewrite the loudness of the song that is playing, because
         // after the unknown-loudness fallback an unrepaired track sits at heavy attenuation and
@@ -8394,6 +8403,8 @@ class MusicService : MediaLibraryService(),
     }
 
     override fun onDestroy() {
+        // Mark social presence offline while keeping pauseTogether() room auto-rejoin intact.
+        SocialRepository.onPlaybackStateChanged(null, false, null, offline = true)
         // A room is paused with the service, not ended: the next service joins it again.
         pauseTogether()
         // Checked by playQueue's resolve coroutine each time it resumes: that coroutine belongs to

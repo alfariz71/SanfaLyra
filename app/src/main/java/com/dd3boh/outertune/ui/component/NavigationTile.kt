@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -83,6 +84,7 @@ fun NavigationTile(
     modifier: Modifier = Modifier,
     beside: Boolean = false,
     titleSize: SameTextSize? = null,
+    badgeCount: Int = 0,
 ) {
     if (beside) {
         Row(
@@ -107,6 +109,9 @@ fun NavigationTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (badgeCount > 0) {
+                Badge { Text(if (badgeCount > 99) "99+" else badgeCount.toString()) }
+            }
         }
         return
     }
@@ -115,21 +120,26 @@ fun NavigationTile(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = modifier.padding(6.dp),
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(56.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp))
-                .clickable(onClick = onClick)
-                // The button is the circle, and its name is written under it, outside it: a
-                // screen reader had a button with nothing to say, then a word that did nothing.
-                .semantics { contentDescription = title }
-        ) {
-            Icon(
-                icon,
-                contentDescription = null
-            )
+        Box(contentAlignment = Alignment.TopEnd) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp))
+                    .clickable(onClick = onClick)
+                    // The button is the circle, and its name is written under it, outside it: a
+                    // screen reader had a button with nothing to say, then a word that did nothing.
+                    .semantics { contentDescription = title }
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null
+                )
+            }
+            if (badgeCount > 0) {
+                Badge { Text(if (badgeCount > 99) "99+" else badgeCount.toString()) }
+            }
         }
 
         TileTitle(title, titleSize)

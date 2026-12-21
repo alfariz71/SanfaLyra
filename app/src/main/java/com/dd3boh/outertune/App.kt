@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import com.dd3boh.outertune.utils.BuiltInKeys
+import com.dd3boh.outertune.social.SocialRepository
 import android.webkit.CookieManager
 import android.os.Looper
 import android.os.Handler
@@ -168,6 +169,8 @@ class App : Application(), SingletonImageLoader.Factory {
         BuiltInKeys.verify(this)
         // And the signed address book taken before, so every address read from here on is where it is now.
         AddressBook.load(this)
+        // Initialize SanfaLyra Social (anonymous session, realtime presence & chat listeners).
+        SocialRepository.start(this)
         // Before anything reads Battery use: the phone's battery saver can turn Saver on (PhoneBatterySaver).
         PhoneBatterySaver.start(this)
         // Plays still waiting for ListenBrainz go once there is a connection: a look for the file, off the main thread.
