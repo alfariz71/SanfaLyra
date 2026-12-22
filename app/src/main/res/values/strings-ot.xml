@@ -3730,4 +3730,10 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="social_preview_loading">Tuning in preview…</string>
     <string name="social_preview_paused">Preview paused</string>
     <string name="social_edit_profile">Edit profile</string>
+    <string name="social_profile_recap">Listening Recap</string>
+    <string name="social_profile_minutes_listened">Minutes Listened</string>
+    <string name="social_profile_streams">Streams</string>
+    <string name="social_profile_top_artists">Top Artists</string>
+    <string name="social_profile_top_songs">Top Songs</string>
+    <string name="social_profile_auto_short">Auto</string>
 </resources>

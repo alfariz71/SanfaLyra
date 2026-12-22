@@ -1951,4 +1951,10 @@
     <string name="social_preview_loading">Menyiapkan audio…</string>
     <string name="social_preview_paused">Cuplikan dijeda</string>
     <string name="social_edit_profile">Edit profil</string>
+    <string name="social_profile_recap">Rekap Dengar</string>
+    <string name="social_profile_minutes_listened">Menit Didengar</string>
+    <string name="social_profile_streams">Putaran</string>
+    <string name="social_profile_top_artists">Artis Teratas</string>
+    <string name="social_profile_top_songs">Lagu Teratas</string>
+    <string name="social_profile_auto_short">Otomatis</string>
 </resources>

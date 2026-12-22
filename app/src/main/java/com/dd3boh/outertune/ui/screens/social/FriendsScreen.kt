@@ -1594,13 +1594,13 @@ internal fun AvatarCircle(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                    .background(Color(0xFF1B1B1F)),
             ) {
-                Text(
-                    text = name.trim().firstOrNull()?.uppercase() ?: "?",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                Icon(
+                    imageVector = Icons.Rounded.Person,
+                    contentDescription = name,
+                    tint = Color.White.copy(alpha = 0.62f),
+                    modifier = Modifier.size((sizeDp * 0.54f).dp),
                 )
             }
         }

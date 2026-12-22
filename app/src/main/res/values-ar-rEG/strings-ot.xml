@@ -273,6 +273,12 @@
     <string name="social_preview_loading">بنجهز الصوت…</string>
     <string name="social_preview_paused">الصوت متوقف مؤقتاً</string>
     <string name="social_edit_profile">تعديل الملف</string>
+    <string name="social_profile_recap">ملخص السماع</string>
+    <string name="social_profile_minutes_listened">دقايق السماع</string>
+    <string name="social_profile_streams">مرات التشغيل</string>
+    <string name="social_profile_top_artists">أكتر الفنانين</string>
+    <string name="social_profile_top_songs">أكتر الأغاني</string>
+    <string name="social_profile_auto_short">تلقائي</string>
 
     <!-- التحديثات والكلمات -->
     <string name="update_wait_title">جاري تثبيت SanfaLyra %1$s</string>

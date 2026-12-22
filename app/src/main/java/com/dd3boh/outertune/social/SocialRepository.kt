@@ -373,10 +373,11 @@ object SocialRepository {
 
         val statsSummary = ProfileStatsSummary(
             totalHours = ((totals?.playedMs ?: 0L) / 3_600_000L).toInt(),
+            totalMinutes = ((totals?.playedMs ?: 0L) / 60_000L).toInt(),
             totalPlays = totals?.listens ?: 0,
         )
 
-        val sig = "${orderedSongs.joinToString(",") { it.id }}|${topArtists.joinToString(",") { "${it.name}:${it.plays}" }}|${statsSummary.totalHours}:${statsSummary.totalPlays}"
+        val sig = "${orderedSongs.joinToString(",") { it.id }}|${topArtists.joinToString(",") { "${it.name}:${it.plays}" }}|${statsSummary.totalHours}:${statsSummary.totalMinutes}:${statsSummary.totalPlays}"
         if (!force && ds[SocialStatsSyncSignatureKey] == sig && mine.favoriteSongs.isNotEmpty()) return
 
         client.updateProfileHighlights(orderedSongs, topArtists, statsSummary).getOrNull()?.let { updated ->

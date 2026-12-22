@@ -42,6 +42,7 @@ data class ProfileTopArtist(
 @Serializable
 data class ProfileStatsSummary(
     @SerialName("total_hours") val totalHours: Int = 0,
+    @SerialName("total_minutes") val totalMinutes: Int = 0,
     @SerialName("total_plays") val totalPlays: Int = 0,
 )
 
