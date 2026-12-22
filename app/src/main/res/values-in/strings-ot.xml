@@ -1970,4 +1970,11 @@
     <string name="social_share_listening_desc">Tampilkan lagu yang sedang diputar ke teman</string>
     <string name="search_words_social_friends">teman profil pin pemulihan obrolan sosial</string>
     <string name="about_tagline">Streaming musik, Pertemanan &amp; Dengar Bersama</string>
+    <string name="together_invite_friends">Undang teman</string>
+    <string name="together_invite_friends_title">Undang teman ke room</string>
+    <string name="together_invite_friends_empty">Tambahkan teman di menu Friends dulu supaya bisa langsung undang ke room.</string>
+    <string name="together_invite_no_profile">Buat profil Friends dulu untuk mengirim undangan langsung ke teman.</string>
+    <string name="together_invite_send">Undang</string>
+    <string name="together_invite_sent">Terkirim</string>
+    <string name="together_invite_sent_toast">Undangan dikirim ke %1$s</string>
 </resources>

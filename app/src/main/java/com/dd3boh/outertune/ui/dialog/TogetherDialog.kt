@@ -68,10 +68,12 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.runtime.LaunchedEffect
 import com.dd3boh.outertune.social.SocialRepository
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Sync
@@ -98,6 +100,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -328,12 +331,14 @@ fun TogetherSheet(onDismiss: () -> Unit) {
                             cover = song?.getThumbnailModel(coverPx, coverPx),
                             onStart = {
                                 scope.launch {
+                                    syncAccountRoomName(context)
                                     if (needsName(context.dataStore.data.first()[TogetherNameKey])) askingName = true
                                     else open(RoomCode.generate(), owner = true)
                                 }
                             },
                             onJoin = { code ->
                                 scope.launch {
+                                    syncAccountRoomName(context)
                                     if (needsName(context.dataStore.data.first()[TogetherNameKey])) {
                                         joinAfterName = code.raw
                                         askingName = true
@@ -460,6 +465,13 @@ private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () ->
     val invite = stringResource(R.string.together_invite_line, room.code.webLink)
     var showingQr by rememberSaveable { mutableStateOf(false) }
     if (showingQr) RoomQrDialog(room.code, onDismiss = { showingQr = false })
+    var showingInviteFriends by rememberSaveable { mutableStateOf(false) }
+    if (showingInviteFriends) {
+        InviteFriendToRoomDialog(
+            roomCode = room.code.pretty,
+            onDismiss = { showingInviteFriends = false },
+        )
+    }
     // The owner's leaving is asked first (his word of 17 Oct 2026): hand the room on, the others carrying on, or close it
     // for everyone (his find of 23 Nov 2026, RoomLeaveDialog). Who would get it as the room's last look saw it, two seconds
     // ago at most, and the room goes to that one: a phone that went quiet is no longer offered while the dialog is open.
@@ -590,6 +602,17 @@ private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () ->
                 Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                 Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                 Text(stringResource(R.string.together_share), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (room.owner) {
+            Spacer(Modifier.height(8.dp))
+            FilledTonalButton(
+                onClick = { showingInviteFriends = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Text(stringResource(R.string.together_invite_friends), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         WalkTo(WalkStop.INVITE)
@@ -855,6 +878,145 @@ private fun RoomChatBox(roomCode: String, myRoomName: String, currentSong: Media
             }
         }
     }
+}
+
+@Composable
+private fun InviteFriendToRoomDialog(
+    roomCode: String,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val myProfile by SocialRepository.myProfile.collectAsState()
+    val friends by SocialRepository.friends.collectAsState()
+    val sentIds = remember(roomCode) { mutableStateMapOf<String, Boolean>() }
+    var sendingId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        SocialRepository.refreshAll()
+    }
+
+    val sortedFriends = remember(friends) {
+        friends.sortedWith(
+            compareByDescending<com.dd3boh.outertune.social.FriendEntry> {
+                it.profile.status != "offline" || it.profile.isPlaying || it.profile.inRoom
+            }.thenBy { it.profile.displayName.lowercase() }
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.together_invite_friends_title)) },
+        text = {
+            when {
+                myProfile == null -> Text(
+                    text = stringResource(R.string.together_invite_no_profile),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                sortedFriends.isEmpty() -> Text(
+                    text = stringResource(R.string.together_invite_friends_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                else -> Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    sortedFriends.forEach { entry ->
+                        val profile = entry.profile
+                        val sent = sentIds[profile.id] == true
+                        val busy = sendingId == profile.id
+                        val showTrack = profile.status != "offline" &&
+                            !profile.currentSongTitle.isNullOrBlank()
+                        val subtitle = when {
+                            showTrack -> profile.currentSongTitle!!
+                            profile.inRoom -> stringResource(R.string.social_in_listen_together)
+                            profile.status != "offline" -> stringResource(R.string.social_status_active_now)
+                            else -> stringResource(R.string.social_status_offline)
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            ) {
+                                com.dd3boh.outertune.ui.screens.social.AvatarCircle(
+                                    name = profile.displayName,
+                                    status = if (profile.inRoom) "listening" else profile.status,
+                                    avatarUrl = profile.avatarUrl,
+                                    sizeDp = 38,
+                                    vinylArtworkUrl = if (showTrack) profile.currentSongArtwork else null,
+                                    showVinyl = showTrack,
+                                    spinning = showTrack && profile.isPlaying,
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = profile.displayName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                FilledTonalButton(
+                                    enabled = !sent && !busy,
+                                    onClick = {
+                                        scope.launch {
+                                            sendingId = profile.id
+                                            SocialRepository.sendDirectMessage(
+                                                friendId = profile.id,
+                                                body = "Listen Together ($roomCode)",
+                                                roomCode = roomCode,
+                                            ).onSuccess {
+                                                sentIds[profile.id] = true
+                                                Toaster.show(
+                                                    context,
+                                                    context.getString(R.string.together_invite_sent_toast, profile.displayName),
+                                                    Toast.LENGTH_SHORT,
+                                                )
+                                            }.onFailure { err ->
+                                                Toaster.show(context, err.message ?: "Failed", Toast.LENGTH_SHORT)
+                                            }
+                                            sendingId = null
+                                        }
+                                    },
+                                ) {
+                                    if (sent) {
+                                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                    }
+                                    Text(
+                                        text = stringResource(if (sent) R.string.together_invite_sent else R.string.together_invite_send),
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(android.R.string.ok))
+            }
+        },
+    )
 }
 
 /** Two phones on the same song at the same moment: the cover on both, one playhead, waves from the host to the other. */
@@ -1474,9 +1636,28 @@ suspend fun togetherRelays(context: Context): List<String> =
         ?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() }
         ?: TogetherSession.PUBLIC_RELAYS
 
-/** The name the others see: the one set in Settings > Listen together, else the phone's model. */
+private suspend fun accountRoomName(context: Context): String? {
+    SocialRepository.myProfile.value?.displayName?.trim()?.takeIf { it.isNotEmpty() }?.let {
+        return it.take(NAME_LENGTH)
+    }
+    val prefs = context.dataStore.data.first()
+    return prefs[com.dd3boh.outertune.constants.SupabaseDisplayNameKey]?.trim()?.takeIf { it.isNotEmpty() }?.take(NAME_LENGTH)
+        ?: prefs[com.dd3boh.outertune.constants.AccountNameKey]?.trim()?.takeIf { it.isNotEmpty() }?.take(NAME_LENGTH)
+}
+
+private suspend fun syncAccountRoomName(context: Context) {
+    val account = accountRoomName(context) ?: return
+    val current = context.dataStore.data.first()[TogetherNameKey]?.trim()
+    if (needsName(current) || current == phoneModel()) {
+        context.dataStore.edit { it[TogetherNameKey] = account }
+    }
+}
+
+/** The name the others see: the one set in Settings > Listen together, else account display name, else the phone's model. */
 suspend fun togetherName(context: Context): String =
-    context.dataStore.data.first()[TogetherNameKey]?.trim()?.takeIf { it.isNotEmpty() }?.take(40) ?: phoneModel()
+    context.dataStore.data.first()[TogetherNameKey]?.trim()?.takeIf { it.isNotEmpty() }?.take(NAME_LENGTH)
+        ?: accountRoomName(context)
+        ?: phoneModel()
 
 /**
  * What a phone with no name set is called in a room: its model ("Pixel 5", "SM-S938B"), never its own name from
@@ -1593,6 +1774,7 @@ fun TogetherInviteDialog(code: RoomCode, playerConnection: PlayerConnection?, on
             TextButton(enabled = playerConnection.isAlive, onClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                 scope.launch {
+                    syncAccountRoomName(context)
                     if (needsName(context.dataStore.data.first()[TogetherNameKey])) askingName = true else join()
                 }
             }) { Text(stringResource(R.string.together_join)) }

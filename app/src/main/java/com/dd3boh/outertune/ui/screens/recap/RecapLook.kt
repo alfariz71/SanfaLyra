@@ -219,38 +219,42 @@ class RecapCovers(private val context: Context) {
     }
 }
 
-/** The mark: [size] across. */
+/** SanfaLyra Recap badge: animated 2-layer white + frosted glass mark inside a dark glass ring. */
 @Composable
 fun RecapMark(size: Dp, modifier: Modifier = Modifier) {
-    Box(modifier.size(size).clip(CircleShape).background(RecapRed), contentAlignment = Alignment.Center) {
-        Image(painterResource(R.drawable.launcher_foreground), null, Modifier.fillMaxSize())
-    }
+    com.dd3boh.outertune.ui.component.SanfaAnimatedLogo(
+        size = size,
+        modifier = modifier,
+        showBadgeCircle = true,
+        badgeColor = Color(0xFF0D0E12),
+        badgeBorderAlpha = 0.24f,
+    )
 }
 
-/** The Settings banner's backdrop, in the app's colours: it is from the people who make it. */
+/** SanfaLyra Recap banner backdrop: dark obsidian Liquid Glass with cool silver-slate blooms. */
 @Composable
 fun BrandBackdrop(modifier: Modifier = Modifier) {
     Canvas(modifier.fillMaxSize()) {
-        drawRect(Color(0xFF170E10))
+        drawRect(Color(0xFF0E1015))
         drawRect(
             Brush.radialGradient(
-                listOf(Color(0x9EED5564), Color(0x00ED5564)),
-                center = Offset(size.width * 0.18f, size.height * 0.08f),
-                radius = size.maxDimension * 0.6f,
+                listOf(Color(0x38C4C7CE), Color(0x00C4C7CE)),
+                center = Offset(size.width * 0.16f, size.height * 0.18f),
+                radius = size.maxDimension * 0.62f,
             )
         )
         drawRect(
             Brush.radialGradient(
-                listOf(Color(0x8C96283C), Color(0x0096283C)),
-                center = Offset(size.width * 0.92f, size.height * 0.88f),
+                listOf(Color(0x3D7A7D85), Color(0x007A7D85)),
+                center = Offset(size.width * 0.90f, size.height * 0.86f),
                 radius = size.maxDimension * 0.65f,
             )
         )
         drawRect(
-            Brush.radialGradient(
-                listOf(Color(0x4DFFB3B5), Color(0x00FFB3B5)),
-                center = Offset(size.width * 0.5f, size.height * 0.12f),
-                radius = size.width * 0.7f,
+            Brush.verticalGradient(
+                listOf(Color(0x1EFFFFFF), Color.Transparent),
+                startY = 0f,
+                endY = size.height * 0.55f,
             )
         )
     }

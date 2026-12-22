@@ -1324,6 +1324,9 @@ fun BottomSheetPlayer(
                 }
             } }
 
+            val hasTopHeaderMenu = !landscapeTwoPane && !compactPlayer
+            val showTitleMenu = menuAtTop && !hasTopHeaderMenu
+
             /** Classic's pins by the title, as many as fit there beside the queue's circle or without it. */
             fun classicPins(queueCircle: Boolean): List<PlayerPin> =
                 PlayerPins.fit(PinPlace.CLASSIC, pins[PinPlace.CLASSIC].orEmpty(), PlayerPins.classicMost(queueCircle))
@@ -1344,16 +1347,17 @@ fun BottomSheetPlayer(
                     queueCircle()
                     Spacer(modifier = Modifier.width(7.dp))
                 }
-                classicPins(queueCircle = queueLayout.queueButton).forEach { pin ->
+                classicPins(queueCircle = queueLayout.queueButton).forEachIndexed { index, pin ->
+                    val hasNext = showTitleMenu || roomBeforeMenu || index < classicPins(queueCircle = queueLayout.queueButton).lastIndex
                     pinCircle(pin)
-                    Spacer(modifier = Modifier.width(7.dp))
+                    if (hasNext) Spacer(modifier = Modifier.width(7.dp))
                 }
                 // Without it, as in a release, right before the menu.
                 if (roomBeforeMenu) {
                     roomCircle()
-                    Spacer(modifier = Modifier.width(7.dp))
+                    if (showTitleMenu) Spacer(modifier = Modifier.width(7.dp))
                 }
-                if (menuAtTop) menuCircle()
+                if (showTitleMenu) menuCircle()
             }
 
             /**
@@ -1496,16 +1500,16 @@ fun BottomSheetPlayer(
                                 backdrop = buttonBackdrop,
                                 glassIntensity = glassIntensity,
                             )
-                            if (titlePins.isNotEmpty() || menuAtTop) Spacer(Modifier.width(RoomCircleGap))
+                            if (titlePins.isNotEmpty() || showTitleMenu) Spacer(Modifier.width(RoomCircleGap))
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(ConnectedButtonGap)) {
-                        val titleCount = titlePins.size + if (menuAtTop) 1 else 0
+                        val titleCount = titlePins.size + if (showTitleMenu) 1 else 0
                         titlePins.forEachIndexed { i, pin ->
                             titleSegment(pin, connectedShape(first = i == 0, last = i == titleCount - 1))
                         }
-                        // The three-dots button at the top: the pair's last segment, in share's colours.
-                        if (menuAtTop) {
+                        // The three-dots button at the top: only when no top header already carries it.
+                        if (showTitleMenu) {
                             PlayerActionSegment(
                                 painter = rememberVectorPainter(Icons.Rounded.MoreVert),
                                 contentDescription = stringResource(R.string.options),

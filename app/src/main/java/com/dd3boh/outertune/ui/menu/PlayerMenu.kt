@@ -189,12 +189,30 @@ fun PlayerMenu(
     // never taken away. Not in a queued song's menu, which is about that song.
     val buttonsStyle by rememberEnumPreference(PlayerButtonsStyleKey, defaultValue = PlayerButtonsStyle.CLASSIC)
     val pinsRaw by rememberPreference(PlayerPinsKey, "")
+    val queueAsButton by rememberPreference(com.dd3boh.outertune.constants.QueueButtonKey, defaultValue = false)
+    val pins = remember(pinsRaw) { PlayerPins.read(pinsRaw) }
     val castPlaces = if (buttonsStyle == PlayerButtonsStyle.CLASSIC) listOf(PinPlace.CLASSIC) else listOf(PinPlace.CONNECTED_TITLE, PinPlace.CONNECTED_ROW)
-    val castInMenu = !songHeader && (castOffScreen || !PlayerPins.castPinned(PlayerPins.read(pinsRaw), castPlaces))
+    val frontPins = remember(pins, buttonsStyle, queueAsButton, castOffScreen) {
+        when {
+            castOffScreen -> emptySet()
+            buttonsStyle == PlayerButtonsStyle.CLASSIC ->
+                PlayerPins.fit(
+                    PinPlace.CLASSIC,
+                    pins[PinPlace.CLASSIC].orEmpty(),
+                    PlayerPins.classicMost(queueAsButton),
+                ).toSet()
+            else -> castPlaces.flatMap { pins[it].orEmpty() }.toSet()
+        }
+    }
+    val castInMenu = !songHeader && (castOffScreen || PlayerPin.CAST !in frontPins)
     val castLook = if (castInMenu) rememberCastLook() else null
     // The heart, while it is pinned nowhere in the style shown (#470: unpinned, it was nowhere at all): the song's own row
     // on top with its heart, as a queued song's menu has it. The small Classic player's one row always has its heart.
-    val likeInMenu = !songHeader && !castOffScreen && !PlayerPins.pinned(PlayerPins.read(pinsRaw), castPlaces, PlayerPin.LIKE)
+    val likeInMenu = !songHeader && !castOffScreen && !PlayerPins.pinned(pins, castPlaces, PlayerPin.LIKE)
+    // Actions already pinned on the front player row don't repeat inside the overflow menu unless opened from the queue.
+    val downloadInMenu = songHeader || PlayerPin.DOWNLOAD !in frontPins
+    val timerInMenu = songHeader || PlayerPin.TIMER !in frontPins
+    val togetherInMenu = songHeader || PlayerPin.LISTEN_TOGETHER !in frontPins
 
     val playerConnection = LocalPlayerConnection.current ?: return
     val playerVolume = playerConnection.service.playerVolume.collectAsState()
@@ -446,7 +464,7 @@ fun PlayerMenu(
                 }
             }
         }
-        if (!mediaMetadata.isLocal)
+        if (downloadInMenu && !mediaMetadata.isLocal)
             DownloadGridMenu(
                 localDateTime = download,
                 onDownload = {
@@ -545,12 +563,14 @@ fun PlayerMenu(
         ) {
             showDetailsDialog = true
         }
-        SleepTimerGridMenu(
-            sleepTimerTimeLeft = sleepTimerTimeLeft,
-            enabled = sleepTimerEnabled
-        ) {
-            // The sheet either way: while a timer runs it shows the timer, with Stop timer in it.
-            showSleepTimerDialog = true
+        if (timerInMenu) {
+            SleepTimerGridMenu(
+                sleepTimerTimeLeft = sleepTimerTimeLeft,
+                enabled = sleepTimerEnabled
+            ) {
+                // The sheet either way: while a timer runs it shows the timer, with Stop timer in it.
+                showSleepTimerDialog = true
+            }
         }
         GridMenuItem(
             icon = Icons.Rounded.Equalizer,
@@ -598,7 +618,7 @@ fun PlayerMenu(
                 onDismiss()
             }
         }
-        if (togetherAvailable) {
+        if (togetherInMenu && togetherAvailable) {
             GridMenuItem(
                 icon = Icons.Rounded.Group,
                 title = R.string.together_title

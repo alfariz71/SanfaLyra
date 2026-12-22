@@ -124,10 +124,7 @@ object SocialRepository {
         if (mine != null) {
             _myProfile.value = mine
             profilesById[mine.id] = mine
-            appContext.dataStore.edit {
-                it[SupabaseUsernameKey] = mine.username
-                it[SupabaseDisplayNameKey] = mine.displayName
-            }
+            persistProfileIdentity(mine)
             _hasRecoveryPin.value = client.hasRecoveryPin().getOrDefault(_hasRecoveryPin.value)
             scope.launch { client.bindDeviceHint() }
         } else {
@@ -306,10 +303,7 @@ object SocialRepository {
         res.getOrNull()?.let { saved ->
             _myProfile.value = saved
             profilesById[saved.id] = saved
-            appContext.dataStore.edit {
-                it[SupabaseUsernameKey] = saved.username
-                it[SupabaseDisplayNameKey] = saved.displayName
-            }
+            persistProfileIdentity(saved)
             realtime.start()
             scope.launch { client.bindDeviceHint() }
         }
@@ -333,14 +327,30 @@ object SocialRepository {
             _myProfile.value = restored
             _hasRecoveryPin.value = true
             profilesById[restored.id] = restored
-            appContext.dataStore.edit {
-                it[SupabaseUsernameKey] = restored.username
-                it[SupabaseDisplayNameKey] = restored.displayName
-            }
+            persistProfileIdentity(restored)
             realtime.start()
             refreshAll(restored.id)
         }
         return res
+    }
+
+    private suspend fun persistProfileIdentity(profile: SocialProfile) {
+        val cleanDisplay = profile.displayName.trim()
+        appContext.dataStore.edit { prefs ->
+            val previousDisplay = prefs[SupabaseDisplayNameKey]?.trim()
+            val currentTogether = prefs[com.dd3boh.outertune.constants.TogetherNameKey]?.trim()
+            prefs[SupabaseUsernameKey] = profile.username
+            prefs[SupabaseDisplayNameKey] = profile.displayName
+            // Keep Listen Together room display name synced with the user's account unless manually customized.
+            if (cleanDisplay.isNotEmpty() && (
+                    currentTogether.isNullOrEmpty() ||
+                        (!previousDisplay.isNullOrEmpty() && currentTogether == previousDisplay) ||
+                        currentTogether == android.os.Build.MODEL?.trim()
+                    )
+            ) {
+                prefs[com.dd3boh.outertune.constants.TogetherNameKey] = cleanDisplay.take(40)
+            }
+        }
     }
 
     suspend fun syncHighlightsFromDatabase(

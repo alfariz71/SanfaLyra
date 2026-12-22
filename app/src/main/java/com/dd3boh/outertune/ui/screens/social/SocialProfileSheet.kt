@@ -118,6 +118,7 @@ import com.dd3boh.outertune.social.ProfileAudioPreview
 import com.dd3boh.outertune.social.ProfileFavoriteSong
 import com.dd3boh.outertune.social.SocialProfile
 import com.dd3boh.outertune.social.SocialRepository
+import com.dd3boh.outertune.ui.component.SANFA_SMOOTH_LEAD_PATH
 import com.dd3boh.outertune.ui.screens.recap.RecapMotion
 import com.dd3boh.outertune.utils.Toaster
 import com.google.material.color.score.Score
@@ -808,7 +809,7 @@ private fun rememberArtworkAccent(
 @Composable
 private fun SanfaLogoWatermark(modifier: Modifier = Modifier) {
     val logoPath: Path = remember {
-        PathParser().parsePathString(SANFA_LOGO_PATH).toPath()
+        PathParser().parsePathString(SANFA_SMOOTH_LEAD_PATH).toPath()
     }
     val drift = rememberInfiniteTransition(label = "sanfaLogoDrift")
     val phase by drift.animateFloat(
@@ -819,8 +820,8 @@ private fun SanfaLogoWatermark(modifier: Modifier = Modifier) {
     )
 
     Canvas(modifier = modifier) {
-        val sx = size.width / 108f
-        val sy = size.height / 108f
+        val sx = size.width / 100f
+        val sy = size.height / 100f
         val rot = -9f + 3f * sin(phase)
         val dx = 6f * sin(phase * 0.7f)
         val dy = -8f * sin(phase)
@@ -837,13 +838,13 @@ private fun SanfaLogoWatermark(modifier: Modifier = Modifier) {
             )
         }
         withTransform({
-            translate(left = dx - 5f * sx, top = dy + 3f * sy)
+            translate(left = dx - 7f * sx, top = dy + 2f * sy)
             rotate(degrees = rot, pivot = Offset(size.width / 2f, size.height / 2f))
-            scale(scaleX = sx * 0.95f, scaleY = sy * 0.95f, pivot = Offset.Zero)
+            scale(scaleX = sx * 0.90f, scaleY = sy * 0.90f, pivot = Offset.Zero)
         }) {
             drawPath(
                 path = logoPath,
-                color = Color.White.copy(alpha = 0.025f),
+                color = Color.White.copy(alpha = 0.030f),
             )
         }
     }

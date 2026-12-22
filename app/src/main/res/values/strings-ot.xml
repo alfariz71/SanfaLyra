@@ -3749,4 +3749,11 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="social_share_listening_desc">Show what you are playing to accepted friends</string>
     <string name="search_words_social_friends">friends social profile pin recovery chat</string>
     <string name="about_tagline">Music streaming, Friends &amp; Live Listening</string>
+    <string name="together_invite_friends">Invite friends</string>
+    <string name="together_invite_friends_title">Invite friends to room</string>
+    <string name="together_invite_friends_empty">Add friends in Friends first to invite them directly.</string>
+    <string name="together_invite_no_profile">Create a Friends profile first to send direct room invites.</string>
+    <string name="together_invite_send">Invite</string>
+    <string name="together_invite_sent">Sent</string>
+    <string name="together_invite_sent_toast">Invited %1$s</string>
 </resources>

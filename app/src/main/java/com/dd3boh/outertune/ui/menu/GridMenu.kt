@@ -32,10 +32,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -454,9 +454,9 @@ fun LazyGridScope.SleepTimerGridMenu(
         modifier = modifier,
         icon = {
             Icon(
-                imageVector = Icons.Rounded.Bedtime,
-                // While the words under it are the time left, the moon names the entry: TalkBack read the
-                // time alone ("12:34"). Otherwise the words are the name, and the moon says nothing more.
+                imageVector = Icons.Rounded.Timer,
+                // While the words under it are the time left, the timer names the entry: TalkBack read the
+                // time alone ("12:34"). Otherwise the words are the name, and the timer says nothing more.
                 contentDescription = if (enabled && sleepTimerTimeLeft > 0) stringResource(R.string.sleep_timer) else null,
                 modifier = Modifier.alpha(if (enabled) 1f else 0.5f)
             )

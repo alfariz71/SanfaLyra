@@ -305,4 +305,11 @@
     <string name="lyrics_copied">الكلمات اتنسخت</string>
     <string name="lyrics_share">شارك الكلمات</string>
     <string name="lyrics_auto_scroll">امشي مع الأغنية</string>
+    <string name="together_invite_friends">اعزم صحابك</string>
+    <string name="together_invite_friends_title">اعزم صحابك على الروم</string>
+    <string name="together_invite_friends_empty">ضيف صحابك من قائمة الأصدقاء الأول عشان تقدر تعزمهم مباشرة.</string>
+    <string name="together_invite_no_profile">اعمل ملف الأصدقاء الأول عشان تبعت عزومات للروم مباشرة.</string>
+    <string name="together_invite_send">اعزم</string>
+    <string name="together_invite_sent">اتبعت</string>
+    <string name="together_invite_sent_toast">اتبعتت العزومة لـ %1$s</string>
 </resources>

@@ -127,16 +127,15 @@ fun AboutScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // SanfaLyra fork identity + GPL-3.0 attribution to InterTune and OuterTune (FORKS.md).
-        Image(
-            painter = painterResource(R.drawable.launcher_foreground),
-            contentDescription = null,
+        val logoReplay = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        com.dd3boh.outertune.ui.component.SanfaAnimatedLogo(
+            size = 104.dp,
+            badgeColor = Color(0xFF0E0F13),
+            badgeBorderAlpha = 0.24f,
+            replayKey = logoReplay.intValue,
             modifier = Modifier
-                .size(104.dp)
                 .clip(CircleShape)
-                .background(Color(0xFF0E0F13))
-                .border(1.dp, Color(0xFFC4C7CE).copy(alpha = 0.24f), CircleShape)
-                .clickable { }
-                .padding(2.dp)
+                .clickable { logoReplay.intValue += 1 }
         )
 
         Row(

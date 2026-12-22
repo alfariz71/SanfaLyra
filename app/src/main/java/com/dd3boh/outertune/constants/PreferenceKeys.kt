@@ -915,6 +915,9 @@ val RecapRevealedEarlyKey = booleanPreferencesKey("recapRevealedEarly")
  */
 val RecapWatchedKey = intPreferencesKey("recapWatched")
 
+/** Last Recap year dismissed manually by the user on Home; Stats still keeps it. */
+val RecapDismissedHomeKey = intPreferencesKey("recapDismissedHome")
+
 /**
  * The day the story of the Recap on show was first opened, as days since 1970 (LocalDate.toEpochDay):
  * its banner leaves Settings two days later (RecapCalendar.inSettings). Not written by the pop-up

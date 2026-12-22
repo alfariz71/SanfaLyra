@@ -314,6 +314,10 @@ fun HomeScreen(
         }
     }
     val recapYear = rememberRecapOnHome()
+    val (_, setRecapDismissedHome) = rememberPreference(
+        com.dd3boh.outertune.constants.RecapDismissedHomeKey,
+        defaultValue = 0,
+    )
     val ytQuickPicks by viewModel.ytQuickPicks.collectWhileShown()
     val quickPicksLoading by viewModel.quickPicksLoading.collectWhileShown()
     // The row Quick picks showed last, until this load's is ready (Unreleased.KEPT_QUICK_PICKS).
@@ -876,7 +880,11 @@ fun HomeScreen(
             // once a year and the others can wait under it.
             recapYear?.let { year ->
                 item(key = "recap_banner") {
-                    RecapBanner(year, Modifier.animateItem().padding(horizontal = 12.dp, vertical = 8.dp))
+                    RecapBanner(
+                        year = year,
+                        modifier = Modifier.animateItem().padding(horizontal = 12.dp, vertical = 8.dp),
+                        onDismiss = { setRecapDismissedHome(year) },
+                    )
                 }
             }
 

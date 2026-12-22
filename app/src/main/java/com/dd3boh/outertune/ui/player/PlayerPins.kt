@@ -48,10 +48,16 @@ private val FromTheMenu = listOf(
  */
 enum class PinPlace(val order: List<PlayerPin>, val most: Int, val defaults: List<PlayerPin>) {
     /**
-     * Classic's circles beside the title: Listen Together and Sleep Timer beside the three-dots menu,
+     * Classic's circles beside the title: Listen Together, Sleep Timer, and Download (or menu when top header has none),
      * since Like now lives in the quick pill strip below the title.
      */
-    CLASSIC(FromTheMenu + listOf(PlayerPin.CAST, PlayerPin.SHARE, PlayerPin.LYRICS, PlayerPin.TIMER, PlayerPin.LIKE), 3, listOf(PlayerPin.LISTEN_TOGETHER, PlayerPin.TIMER)),
+    CLASSIC(
+        FromTheMenu.filter { it != PlayerPin.DOWNLOAD } + listOf(
+            PlayerPin.CAST, PlayerPin.SHARE, PlayerPin.LYRICS, PlayerPin.TIMER, PlayerPin.DOWNLOAD, PlayerPin.LIKE,
+        ),
+        3,
+        listOf(PlayerPin.LISTEN_TOGETHER, PlayerPin.TIMER, PlayerPin.DOWNLOAD),
+    ),
 
     /** Connected's pair beside the title: share and like, and the cast button in front of them. */
     CONNECTED_TITLE(FromTheMenu + listOf(PlayerPin.CAST, PlayerPin.LYRICS, PlayerPin.TIMER, PlayerPin.SHARE, PlayerPin.LIKE), 2, listOf(PlayerPin.CAST, PlayerPin.SHARE, PlayerPin.LIKE)),

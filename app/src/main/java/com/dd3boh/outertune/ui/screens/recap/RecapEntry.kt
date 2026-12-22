@@ -65,6 +65,7 @@ import com.dd3boh.outertune.BuildConfig
 import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.R
+import com.dd3boh.outertune.constants.RecapDismissedHomeKey
 import com.dd3boh.outertune.constants.RecapOpenedOnKey
 import com.dd3boh.outertune.constants.RecapPopUpShownKey
 import com.dd3boh.outertune.constants.RecapRevealedEarlyKey
@@ -222,11 +223,12 @@ fun rememberRecapOnHome(): Int? {
     val year = rememberRecapOnShow()
     val revealedEarly by rememberPreference(RecapRevealedEarlyKey, defaultValue = false)
     val watched by rememberPreference(RecapWatchedKey, defaultValue = 0)
+    val dismissedHome by rememberPreference(RecapDismissedHomeKey, defaultValue = 0)
     val today = rememberToday()
     val inSeason = remember(year, revealedEarly, today) {
         year != null && RecapCalendar.onHome(today, revealedEarly && BuildConfig.PREVIEW_FEATURES)
     }
-    return year.takeIf { inSeason && watched < (year ?: 0) }
+    return year.takeIf { inSeason && watched < (year ?: 0) && dismissedHome < (year ?: 0) }
 }
 
 /**
