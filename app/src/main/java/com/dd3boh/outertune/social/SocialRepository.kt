@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 object SocialRepository {
     private const val TAG = "SocialRepository"
@@ -89,6 +90,7 @@ object SocialRepository {
     private var cachedUnreadBySender: MutableMap<String, Int> = mutableMapOf()
     private val profilesById = mutableMapOf<String, SocialProfile>()
     private var friendshipsCache: List<FriendshipRow> = emptyList()
+    @Volatile private var lastDatabaseRef: MusicDatabase? = null
 
     fun start(context: Context) {
         if (initialized) return
@@ -127,6 +129,7 @@ object SocialRepository {
                 it[SupabaseDisplayNameKey] = mine.displayName
             }
             _hasRecoveryPin.value = client.hasRecoveryPin().getOrDefault(_hasRecoveryPin.value)
+            scope.launch { client.bindDeviceHint() }
         } else {
             _myProfile.value = null
             _hasRecoveryPin.value = false
@@ -139,6 +142,11 @@ object SocialRepository {
         cachedUnreadBySender = (client.fetchUnreadCounts().getOrNull() ?: emptyMap()).toMutableMap()
         rebuildFriendLists(myId)
         refreshRoomJoinRequests(myId)
+        if (mine != null) {
+            lastDatabaseRef?.let { db ->
+                scope.launch { syncHighlightsFromDatabase(db) }
+            }
+        }
     }
 
     private suspend fun refreshRoomJoinRequests(myId: String) {
@@ -240,6 +248,18 @@ object SocialRepository {
             }
         }
         scope.launch {
+            realtime.directMessageUpdates.collect { updated ->
+                val myId = client.currentUserId() ?: return@collect
+                val otherId = if (updated.senderId == myId) updated.receiverId else updated.senderId
+                if (_activeChatFriendId.value == otherId) {
+                    val current = _activeChatMessages.value
+                    if (current.any { it.id == updated.id }) {
+                        _activeChatMessages.value = current.map { if (it.id == updated.id) updated else it }
+                    }
+                }
+            }
+        }
+        scope.launch {
             realtime.roomMessageInserts.collect { msg ->
                 if (msg.roomCode == activeRoomCode) {
                     val existing = _roomMessages.value
@@ -291,6 +311,7 @@ object SocialRepository {
                 it[SupabaseDisplayNameKey] = saved.displayName
             }
             realtime.start()
+            scope.launch { client.bindDeviceHint() }
         }
         return res
     }
@@ -327,63 +348,73 @@ object SocialRepository {
         pinnedSongOverride: ProfileFavoriteSong? = null,
         force: Boolean = false,
     ) {
+        lastDatabaseRef = database
         if (!initialized) return
         val mine = _myProfile.value ?: return
-        val ds = appContext.dataStore
-        if (pinnedSongOverride != null) {
-            ds.edit { it[SocialPinnedSongIdKey] = pinnedSongOverride.id }
-        }
-        val pinnedId = pinnedSongOverride?.id ?: ds[SocialPinnedSongIdKey]
-
-        val mostPlayed = runCatching { database.mostPlayedSongs(0L, 12, 0).first() }.getOrDefault(emptyList())
-        val liked = runCatching { database.likedSongsByPlayCountAsc().first() }.getOrDefault(emptyList())
-        val topArtistRows = runCatching { database.statsMostPlayedArtists(0L, 5).first() }.getOrDefault(emptyList())
-        val totals = runCatching { database.statsTotals(0L, Long.MAX_VALUE) }.getOrNull()
-
-        val candidates = (mostPlayed + liked)
-            .filter { !it.song.isLocal && it.song.title.isNotBlank() }
-            .distinctBy { it.id }
-            .map { song ->
-                ProfileFavoriteSong(
-                    id = song.id,
-                    title = song.song.title.take(120),
-                    artist = song.artists.joinToString { a -> a.name }.ifBlank { "SanfaLyra" }.take(100),
-                    artwork = song.song.thumbnailUrl?.takeIf { url -> url.startsWith("https://") },
-                )
-            }
-
-        val orderedSongs = buildList {
+        withContext(Dispatchers.IO) {
+            val ds = appContext.dataStore
             if (pinnedSongOverride != null) {
-                add(pinnedSongOverride)
-            } else if (!pinnedId.isNullOrBlank()) {
-                val fromLocal = candidates.firstOrNull { it.id == pinnedId }
-                    ?: mine.favoriteSongs.firstOrNull { it.id == pinnedId }
-                if (fromLocal != null) add(fromLocal)
+                ds.edit { it[SocialPinnedSongIdKey] = pinnedSongOverride.id }
             }
-            for (c in candidates) {
-                if (size >= 5) break
-                if (none { it.id == c.id }) add(c)
+            val pinnedId = pinnedSongOverride?.id ?: ds[SocialPinnedSongIdKey]
+
+            val mostPlayed = runCatching { database.mostPlayedSongs(0L, 12, 0).first() }.getOrDefault(emptyList())
+            val liked = runCatching { database.likedSongsByPlayCountAsc().first() }.getOrDefault(emptyList())
+            val topArtistRows = runCatching { database.statsMostPlayedArtists(0L, 5).first() }.getOrDefault(emptyList())
+            val listenTotals = runCatching { database.statsTotals(0L, Long.MAX_VALUE) }.getOrNull()
+            val eventTotals = runCatching { database.eventTotals() }.getOrNull()
+
+            val totalPlayedMs = maxOf(listenTotals?.playedMs ?: 0L, eventTotals?.playedMs ?: 0L)
+            val totalListens = maxOf(listenTotals?.listens ?: 0, eventTotals?.listens ?: 0)
+
+            val candidates = (mostPlayed + liked)
+                .filter { !it.song.isLocal && it.song.title.isNotBlank() }
+                .distinctBy { it.id }
+                .map { song ->
+                    ProfileFavoriteSong(
+                        id = song.id,
+                        title = song.song.title.take(120),
+                        artist = song.artists.joinToString { a -> a.name }.ifBlank { "SanfaLyra" }.take(100),
+                        artwork = song.song.thumbnailUrl?.takeIf { url -> url.startsWith("https://") },
+                    )
+                }
+
+            val orderedSongs = buildList {
+                if (pinnedSongOverride != null) {
+                    add(pinnedSongOverride)
+                } else if (!pinnedId.isNullOrBlank()) {
+                    val fromLocal = candidates.firstOrNull { it.id == pinnedId }
+                        ?: mine.favoriteSongs.firstOrNull { it.id == pinnedId }
+                    if (fromLocal != null) add(fromLocal)
+                }
+                for (c in candidates) {
+                    if (size >= 5) break
+                    if (none { it.id == c.id }) add(c)
+                }
             }
-        }
 
-        val topArtists = topArtistRows
-            .map { ProfileTopArtist(name = it.artist.artist.name.take(80), plays = it.plays) }
-            .filter { it.name.isNotBlank() }
-            .take(3)
+            val topArtists = topArtistRows
+                .map { ProfileTopArtist(name = it.artist.artist.name.take(80), plays = it.plays) }
+                .filter { it.name.isNotBlank() }
+                .take(3)
 
-        val statsSummary = ProfileStatsSummary(
-            totalHours = ((totals?.playedMs ?: 0L) / 3_600_000L).toInt(),
-            totalMinutes = ((totals?.playedMs ?: 0L) / 60_000L).toInt(),
-            totalPlays = totals?.listens ?: 0,
-        )
+            val statsSummary = ProfileStatsSummary(
+                totalHours = (totalPlayedMs / 3_600_000L).toInt(),
+                totalMinutes = (totalPlayedMs / 60_000L).toInt(),
+                totalPlays = totalListens,
+            )
 
-        val sig = "${orderedSongs.joinToString(",") { it.id }}|${topArtists.joinToString(",") { "${it.name}:${it.plays}" }}|${statsSummary.totalHours}:${statsSummary.totalMinutes}:${statsSummary.totalPlays}"
-        if (!force && ds[SocialStatsSyncSignatureKey] == sig && mine.favoriteSongs.isNotEmpty()) return
+            val sig = "${orderedSongs.joinToString(",") { it.id }}|${topArtists.joinToString(",") { "${it.name}:${it.plays}" }}|${statsSummary.totalHours}:${statsSummary.totalMinutes}:${statsSummary.totalPlays}"
+            val needsZeroRepair = (mine.statsSummary?.totalPlays ?: 0) == 0 && statsSummary.totalPlays > 0
+            if (!force && !needsZeroRepair && ds[SocialStatsSyncSignatureKey] == sig && mine.favoriteSongs.isNotEmpty()) {
+                return@withContext
+            }
 
-        client.updateProfileHighlights(orderedSongs, topArtists, statsSummary).getOrNull()?.let { updated ->
-            _myProfile.value = updated
-            profilesById[updated.id] = updated
-            ds.edit { it[SocialStatsSyncSignatureKey] = sig }
+            client.updateProfileHighlights(orderedSongs, topArtists, statsSummary).getOrNull()?.let { updated ->
+                _myProfile.value = updated
+                profilesById[updated.id] = updated
+                ds.edit { it[SocialStatsSyncSignatureKey] = sig }
+            }
         }
     }
 

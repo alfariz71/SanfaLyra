@@ -81,31 +81,26 @@ fun AttributionScreen(
 }
 
 /**
- * Who maintains InterTune.
- *
- * This card said Davide Garberi and Michael Zh, inherited from OuterTune, so the app presented
- * OuterTune's people as the maintainers of a fork they have nothing to do with. Michael asked for
- * it to be corrected by email on 8 Sep, entirely reasonably, and their fork policy is the same:
- * anything goes, credit us, change the package id, name and logo.
- *
- * They are still credited, immediately below, under the project they actually maintain.
+ * SanfaLyra maintainer & upstream GPL-3.0 credits (InterTune -> OuterTune -> InnerTune).
  */
 val maintainers = mutableListOf(
     ContributorInfo(
-        name = "Mel Boro",
-        alias = "ItzSkyeYT",
+        name = "SanfaLyra",
+        alias = "alfariz71",
         type = listOf(LEAD_DEVELOPER, MAINTAINER),
-        url = "https://github.com/ItzSkyeYT"
+        description = "SanfaLyra fork maintainer (Friends, Chat & Video Player)",
+        url = AddressBook.current.code
     ),
 )
 
-/**
- * Upstream, in the order the code came down: OuterTune from InnerTune, InterTune from OuterTune.
- *
- * Described by what they built rather than by a role in this project, which is the whole point of
- * the correction.
- */
 val contributors = mutableListOf(
+    ContributorInfo(
+        name = "Mel Boro",
+        alias = "ItzSkyeYT",
+        type = listOf(CUSTOM),
+        description = "InterTune developer & upstream maintainer",
+        url = "https://github.com/ItzSkyeYT"
+    ),
     ContributorInfo(
         name = "Michael Zh",
         alias = "mikooomich",

@@ -279,6 +279,19 @@
     <string name="social_profile_top_artists">أكتر الفنانين</string>
     <string name="social_profile_top_songs">أكتر الأغاني</string>
     <string name="social_profile_auto_short">تلقائي</string>
+    <string name="social_status_active_now">نشط دلوقتي</string>
+    <string name="social_photo_caption_hint">ضيف تعليق…</string>
+    <string name="social_send_photo_confirm">إرسال</string>
+    <string name="social_photo_preview_title">معاينة</string>
+    <string name="grp_social_friends">أصدقاء SanfaLyra</string>
+    <string name="social_settings_profile">ملف الأصدقاء</string>
+    <string name="social_settings_profile_desc_none">اعمل ملفك أو استرجعه</string>
+    <string name="social_settings_device_recovery">الجهاز ورمز الاسترجاع</string>
+    <string name="social_settings_device_linked">الرمز مفعل · التليفون محفوظ</string>
+    <string name="social_settings_device_unlinked">التليفون محفوظ · دوس لتعيين رمز PIN</string>
+    <string name="social_share_listening_desc">اعرض لصحابك الأغنية اللي بتسمعها</string>
+    <string name="search_words_social_friends">أصدقاء ملف شخصي شات رمز</string>
+    <string name="about_tagline">بث مزيكا، أصدقاء وسماع جماعي</string>
 
     <!-- التحديثات والكلمات -->
     <string name="update_wait_title">جاري تثبيت SanfaLyra %1$s</string>

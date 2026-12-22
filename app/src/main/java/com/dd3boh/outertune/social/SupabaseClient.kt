@@ -304,6 +304,21 @@ class SupabaseClient(private val context: Context) {
         parse = { raw -> raw.trim().toBooleanStrictOrNull() ?: true },
     )
 
+    suspend fun bindDeviceHint(): Result<Boolean> {
+        val hash = deviceIdHash() ?: return Result.success(false)
+        return withAuthRequest(
+            buildRequest = { sess ->
+                val payload = buildJsonObject { put("p_device_hash", hash) }
+                Request.Builder()
+                    .url(rpcUrl("bind_device_hint"))
+                    .supabaseHeaders(sess.accessToken)
+                    .post(payload.toString().toRequestBody(jsonMedia))
+                    .build()
+            },
+            parse = { raw -> raw.trim().toBooleanStrictOrNull() ?: false },
+        )
+    }
+
     suspend fun hasRecoveryPin(): Result<Boolean> = withAuthRequest(
         buildRequest = { sess ->
             Request.Builder()

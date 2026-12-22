@@ -1957,4 +1957,17 @@
     <string name="social_profile_top_artists">Artis Teratas</string>
     <string name="social_profile_top_songs">Lagu Teratas</string>
     <string name="social_profile_auto_short">Otomatis</string>
+    <string name="social_status_active_now">Aktif sekarang</string>
+    <string name="social_photo_caption_hint">Tambahkan keterangan…</string>
+    <string name="social_send_photo_confirm">Kirim</string>
+    <string name="social_photo_preview_title">Pratinjau</string>
+    <string name="grp_social_friends">Teman SanfaLyra</string>
+    <string name="social_settings_profile">Profil Pertemanan</string>
+    <string name="social_settings_profile_desc_none">Buat atau pulihkan profilmu</string>
+    <string name="social_settings_device_recovery">Perangkat &amp; PIN Pemulihan</string>
+    <string name="social_settings_device_linked">PIN aktif · Perangkat diingat</string>
+    <string name="social_settings_device_unlinked">Perangkat diingat · Ketuk untuk pasang PIN</string>
+    <string name="social_share_listening_desc">Tampilkan lagu yang sedang diputar ke teman</string>
+    <string name="search_words_social_friends">teman profil pin pemulihan obrolan sosial</string>
+    <string name="about_tagline">Streaming musik, Pertemanan &amp; Dengar Bersama</string>
 </resources>

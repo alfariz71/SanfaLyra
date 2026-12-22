@@ -496,6 +496,9 @@ interface ListenDao {
     @Query(StatsSql.TOTALS)
     fun statsTotals(from: Long, to: Long): StatsTotals
 
+    @Query("SELECT COUNT(*) AS listens, COALESCE(SUM(playTime), 0) AS playedMs, COALESCE(SUM(playTime), 0) AS countedMs, 0 AS legacyListens FROM event")
+    fun eventTotals(): StatsTotals
+
     @Query(StatsSql.BOUNDS)
     fun statsBounds(): StatsBounds
 

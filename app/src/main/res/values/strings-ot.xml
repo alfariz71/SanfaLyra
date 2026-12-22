@@ -3736,4 +3736,17 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="social_profile_top_artists">Top Artists</string>
     <string name="social_profile_top_songs">Top Songs</string>
     <string name="social_profile_auto_short">Auto</string>
+    <string name="social_status_active_now">Active now</string>
+    <string name="social_photo_caption_hint">Add a caption…</string>
+    <string name="social_send_photo_confirm">Send</string>
+    <string name="social_photo_preview_title">Preview</string>
+    <string name="grp_social_friends">SanfaLyra Friends</string>
+    <string name="social_settings_profile">Friends profile</string>
+    <string name="social_settings_profile_desc_none">Create or restore your profile</string>
+    <string name="social_settings_device_recovery">Device &amp; Recovery PIN</string>
+    <string name="social_settings_device_linked">PIN active · Device remembered</string>
+    <string name="social_settings_device_unlinked">Device remembered · Tap to set a PIN</string>
+    <string name="social_share_listening_desc">Show what you are playing to accepted friends</string>
+    <string name="search_words_social_friends">friends social profile pin recovery chat</string>
+    <string name="about_tagline">Music streaming, Friends &amp; Live Listening</string>
 </resources>

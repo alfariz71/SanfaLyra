@@ -110,6 +110,7 @@ import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.toBitmap
+import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.social.CloudinaryUploader
@@ -177,7 +178,14 @@ fun SocialProfileDetailSheet(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val database = LocalDatabase.current
     val service = LocalPlayerConnection.current?.service
+
+    LaunchedEffect(isMe, profile.id) {
+        if (isMe) {
+            SocialRepository.syncHighlightsFromDatabase(database)
+        }
+    }
 
     var zoomAvatar by remember { mutableStateOf(false) }
     var uploadingAvatar by remember { mutableStateOf(false) }

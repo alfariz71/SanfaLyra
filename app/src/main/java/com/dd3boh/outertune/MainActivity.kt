@@ -2861,7 +2861,10 @@ class MainActivity : ComponentActivity() {
                             val onSetupWizard by remember {
                                 derivedStateOf { navBackStackEntry?.destination?.route == "setup_wizard" }
                             }
-                            if (oobeStatus >= OOBE_VERSION && !onSetupWizard) {
+                            val onChatScreen by remember {
+                                derivedStateOf { navBackStackEntry?.destination?.route?.startsWith("chat/") == true }
+                            }
+                            if (oobeStatus >= OOBE_VERSION && !onSetupWizard && !onChatScreen) {
                                 // In the song's colours at once, while the pages wait (pagesThemeColor).
                                 PlayerTheme(useDarkTheme, pureBlack, highContrastCompat, { themeColor }) {
                                     BottomSheetPlayer(

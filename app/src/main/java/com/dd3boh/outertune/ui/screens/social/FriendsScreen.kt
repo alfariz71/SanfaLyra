@@ -13,6 +13,9 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,23 +25,32 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
@@ -84,16 +96,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusEvent
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -124,12 +142,14 @@ import com.dd3boh.outertune.social.SupabaseClient
 import com.dd3boh.outertune.social.SupabaseConfig
 import com.dd3boh.outertune.ui.component.FloatingTopBar
 import com.dd3boh.outertune.ui.component.TopBarActions
+import com.dd3boh.outertune.ui.screens.recap.RecapMotion
 import com.dd3boh.outertune.ui.utils.backToMain
 import com.dd3boh.outertune.utils.AddressBook
 import com.dd3boh.outertune.utils.Toaster
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.utils.shareSheet
 import com.zionhuang.innertube.models.WatchEndpoint
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -441,11 +461,14 @@ fun FriendsScreen(
         ModalBottomSheet(
             onDismissRequest = { showProfileSheet = false; editingProfile = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            contentWindowInsets = { WindowInsets(0) },
         ) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .imePadding()
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 28.dp),
             ) {
@@ -459,6 +482,7 @@ fun FriendsScreen(
                         existing = myProfile,
                         pendingAddUsername = null,
                         hasPinSet = hasRecoveryPin,
+                        compactSheet = true,
                         onSaved = { editingProfile = false },
                         onCancel = { editingProfile = false },
                     )
@@ -511,6 +535,7 @@ fun FriendsScreen(
         LazyColumn(
             contentPadding = LocalPlayerAwareWindowInsets.current
                 .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                .union(WindowInsets.ime)
                 .asPaddingValues()
                 .let {
                     PaddingValues(
@@ -882,12 +907,15 @@ private fun ProfileSetupCard(
     existing: SocialProfile?,
     pendingAddUsername: String?,
     hasPinSet: Boolean,
+    compactSheet: Boolean = false,
     onSaved: () -> Unit,
     onCancel: (() -> Unit)?,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val defaults = remember { SocialRepository.suggestedDefaults() }
+    val bioBringIntoView = remember { BringIntoViewRequester() }
+    val pinBringIntoView = remember { BringIntoViewRequester() }
 
     var recoveryMode by rememberSaveable { mutableStateOf(false) }
     var username by rememberSaveable { mutableStateOf(existing?.username ?: defaults.first) }
@@ -908,33 +936,35 @@ private fun ProfileSetupCard(
         validUsername && pinValidOrOptional && !saving
     }
 
-    ElevatedCard(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+    val cardContent: @Composable () -> Unit = {
         Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compactSheet) 10.dp else 12.dp),
+            modifier = Modifier.padding(if (compactSheet) 4.dp else 20.dp),
         ) {
-            Text(
-                text = if (recoveryMode && existing == null) {
-                    stringResource(R.string.social_recover_prompt_title)
-                } else {
-                    stringResource(R.string.social_setup_title)
-                },
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = when {
-                    recoveryMode && existing == null -> stringResource(R.string.social_pin_info)
-                    !pendingAddUsername.isNullOrBlank() -> stringResource(R.string.social_create_profile_first_for_link, pendingAddUsername)
-                    else -> stringResource(R.string.social_setup_subtitle)
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (!pendingAddUsername.isNullOrBlank() && !recoveryMode) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
+            if (!compactSheet) {
+                Text(
+                    text = if (recoveryMode && existing == null) {
+                        stringResource(R.string.social_recover_prompt_title)
+                    } else {
+                        stringResource(R.string.social_setup_title)
+                    },
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = when {
+                        recoveryMode && existing == null -> stringResource(R.string.social_pin_info)
+                        !pendingAddUsername.isNullOrBlank() -> stringResource(R.string.social_create_profile_first_for_link, pendingAddUsername)
+                        else -> stringResource(R.string.social_setup_subtitle)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (!pendingAddUsername.isNullOrBlank() && !recoveryMode) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
 
             if (!recoveryMode || existing != null) {
                 OutlinedTextField(
@@ -975,7 +1005,10 @@ private fun ProfileSetupCard(
                     placeholder = { Text(stringResource(R.string.social_bio_hint)) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bringIntoViewRequester(bioBringIntoView)
+                        .onFocusEvent { if (it.isFocused) scope.launch { bioBringIntoView.bringIntoView() } },
                 )
             }
 
@@ -1013,7 +1046,10 @@ private fun ProfileSetupCard(
                 isError = pin.isNotEmpty() && pin.length !in 4..8,
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bringIntoViewRequester(pinBringIntoView)
+                    .onFocusEvent { if (it.isFocused) scope.launch { pinBringIntoView.bringIntoView() } },
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1095,6 +1131,14 @@ private fun ProfileSetupCard(
                     )
                 }
             }
+        }
+    }
+
+    if (compactSheet) {
+        cardContent()
+    } else {
+        ElevatedCard(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+            cardContent()
         }
     }
 }
@@ -1430,7 +1474,7 @@ private fun CompactFriendRow(
         ) {
             Box(
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(24.dp))
                     .clickable(onClick = onViewProfile),
             ) {
                 AvatarCircle(
@@ -1438,6 +1482,9 @@ private fun CompactFriendRow(
                     status = if (profile.inRoom) "listening" else profile.status,
                     avatarUrl = profile.avatarUrl,
                     sizeDp = 42,
+                    vinylArtworkUrl = if (showTrack) profile.currentSongArtwork else null,
+                    showVinyl = showTrack,
+                    spinning = showTrack && profile.isPlaying,
                 )
             }
 
@@ -1457,13 +1504,6 @@ private fun CompactFriendRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    Text(
-                        text = "@${profile.username}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                     if (entry.unreadCount > 0) {
                         Badge { Text(entry.unreadCount.toString()) }
                     }
@@ -1471,34 +1511,14 @@ private fun CompactFriendRow(
 
                 when {
                     showTrack -> {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            if (!profile.currentSongArtwork.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = profile.currentSongArtwork,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)),
-                                )
-                            } else {
-                                Icon(
-                                    Icons.Rounded.MusicNote,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                            }
-                            val artistSuffix = profile.currentSongArtist?.takeIf { it.isNotBlank() }?.let { " • $it" }.orEmpty()
-                            Text(
-                                text = "${profile.currentSongTitle}$artistSuffix",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        val artistSuffix = profile.currentSongArtist?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+                        Text(
+                            text = "${profile.currentSongTitle}$artistSuffix",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     profile.inRoom -> {
                         Text(
@@ -1508,11 +1528,20 @@ private fun CompactFriendRow(
                             maxLines = 1,
                         )
                     }
-                    else -> {
+                    profile.status != "offline" -> {
                         Text(
-                            text = if (profile.status == "online") stringResource(R.string.social_status_online) else stringResource(R.string.social_status_offline),
+                            text = stringResource(R.string.social_status_active_now),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                    else -> {
+                        Text(
+                            text = stringResource(R.string.social_status_offline),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                            maxLines = 1,
                         )
                     }
                 }
@@ -1571,48 +1600,128 @@ internal fun AvatarCircle(
     status: String,
     avatarUrl: String? = null,
     sizeDp: Int = 44,
+    vinylArtworkUrl: String? = null,
+    showVinyl: Boolean = false,
+    spinning: Boolean = false,
 ) {
-    val dotColor = when (status) {
-        "listening" -> Color(0xFF34D399)
-        "online" -> Color(0xFF60A5FA)
-        else -> MaterialTheme.colorScheme.outlineVariant
+    // Textured picture-disc vinyl peeking smoothly from behind avatar when friend plays a song (no green dot!).
+    val peekProgress by animateFloatAsState(
+        targetValue = if (showVinyl) 1f else 0f,
+        animationSpec = tween(durationMillis = 520, easing = RecapMotion.Spring),
+        label = "vinylPeekSlide",
+    )
+    var angleDeg by remember(vinylArtworkUrl) { mutableFloatStateOf(0f) }
+    LaunchedEffect(showVinyl && spinning, vinylArtworkUrl) {
+        if (!showVinyl || !spinning) return@LaunchedEffect
+        var lastNs = 0L
+        while (isActive) {
+            withFrameNanos { nowNs ->
+                if (lastNs != 0L) {
+                    val dt = (nowNs - lastNs) / 1_000_000_000f
+                    angleDeg = (angleDeg + dt * 52f) % 360f
+                }
+                lastNs = nowNs
+            }
+        }
     }
-    Box(modifier = Modifier.size(sizeDp.dp)) {
-        if (!avatarUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = avatarUrl,
-                contentDescription = name,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
-            )
-        } else {
+
+    val discSizeDp = (sizeDp * 0.88f).coerceAtLeast(24f)
+    val extraWidthDp = (discSizeDp * 0.48f) * peekProgress
+    val totalWidthDp = sizeDp.toFloat() + extraWidthDp
+
+    Box(
+        contentAlignment = Alignment.CenterStart,
+        modifier = Modifier
+            .width(totalWidthDp.dp)
+            .height(sizeDp.dp),
+    ) {
+        if (peekProgress > 0.02f) {
+            val discOffsetX = (sizeDp * 0.56f) * peekProgress
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .fillMaxSize()
-                    .clip(CircleShape)
-                    .background(Color(0xFF1B1B1F)),
+                    .offset(x = discOffsetX.dp)
+                    .size(discSizeDp.dp)
+                    .graphicsLayer {
+                        alpha = peekProgress.coerceIn(0f, 1f)
+                        rotationZ = angleDeg + (1f - peekProgress) * -75f
+                    }
+                    .clip(CircleShape),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Person,
-                    contentDescription = name,
-                    tint = Color.White.copy(alpha = 0.62f),
-                    modifier = Modifier.size((sizeDp * 0.54f).dp),
-                )
+                if (!vinylArtworkUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = vinylArtworkUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0xFF181920))
+                    )
+                }
+                // Realistic vinyl groove texture + glossy specular sheen + spindle hole over the song artwork
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val r = size.minDimension / 2f
+                    drawCircle(
+                        color = Color.Black.copy(alpha = if (vinylArtworkUrl.isNullOrBlank()) 0.0f else 0.16f),
+                        radius = r,
+                    )
+                    drawCircle(
+                        brush = Brush.sweepGradient(
+                            listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.30f),
+                                Color.Transparent,
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.22f),
+                                Color.Transparent,
+                            )
+                        ),
+                        radius = r,
+                    )
+                    drawCircle(color = Color.Black.copy(alpha = 0.36f), radius = r * 0.94f, style = Stroke(1.2f))
+                    drawCircle(color = Color.White.copy(alpha = 0.24f), radius = r * 0.80f, style = Stroke(0.9f))
+                    drawCircle(color = Color.Black.copy(alpha = 0.38f), radius = r * 0.64f, style = Stroke(1.0f))
+                    drawCircle(color = Color.White.copy(alpha = 0.22f), radius = r * 0.48f, style = Stroke(0.9f))
+                    drawCircle(color = Color(0xFF111217).copy(alpha = 0.88f), radius = r * 0.24f)
+                    drawCircle(color = Color.White.copy(alpha = 0.28f), radius = r * 0.24f, style = Stroke(0.8f))
+                    drawCircle(color = Color(0xFF0B0C10), radius = r * 0.09f)
+                }
             }
         }
-        Box(
-            modifier = Modifier
-                .size(12.dp)
-                .align(Alignment.BottomEnd)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .padding(2.dp)
-                .clip(CircleShape)
-                .background(dotColor),
-        )
+
+        Box(modifier = Modifier.size(sizeDp.dp)) {
+            if (!avatarUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = avatarUrl,
+                    contentDescription = name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .background(Color(0xFF1B1B1F))
+                        .border(0.9.dp, Color.White.copy(alpha = 0.16f), CircleShape),
+                )
+            } else {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .background(Color(0xFF1B1B1F))
+                        .border(0.9.dp, Color.White.copy(alpha = 0.12f), CircleShape),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Person,
+                        contentDescription = name,
+                        tint = Color.White.copy(alpha = 0.62f),
+                        modifier = Modifier.size((sizeDp * 0.54f).dp),
+                    )
+                }
+            }
+        }
     }
 }

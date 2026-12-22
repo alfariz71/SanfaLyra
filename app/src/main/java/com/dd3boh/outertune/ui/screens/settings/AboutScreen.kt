@@ -151,7 +151,7 @@ fun AboutScreen(
         }
         if (!BuiltInKeys.official) {
             Text(
-                text = "Based on InterTune & OuterTune (GPL-3.0)",
+                text = stringResource(R.string.about_tagline),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.secondary,
                 textAlign = TextAlign.Center,
