@@ -97,7 +97,7 @@ fun UpdateSettings(
     ) { }
     val updateChecker = LocalUpdateChecker.current
 
-    val (enabled, onEnabledChange) = rememberPreference(UpdateCheckEnabledKey, defaultValue = false)
+    val (enabled, onEnabledChange) = rememberPreference(UpdateCheckEnabledKey, defaultValue = true)
     val update: UpdateChecker.Update? by updateChecker.available.collectAsState()
     var checking by remember { mutableStateOf(false) }
 

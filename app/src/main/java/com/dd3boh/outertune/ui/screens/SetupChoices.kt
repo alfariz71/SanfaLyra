@@ -71,7 +71,7 @@ data class SetupChoices(
          * new version. Whoever sets it to true should decide whether that holds for a copy from
          * F-Droid too, which F-Droid keeps up to date by itself.
          */
-        const val UPDATES_DEFAULT = false
+        const val UPDATES_DEFAULT = true
 
         /**
          * The five as they are stored: an answer given before, when setup is run again from

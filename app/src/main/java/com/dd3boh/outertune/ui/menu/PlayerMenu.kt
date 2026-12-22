@@ -33,7 +33,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import com.dd3boh.outertune.ui.screens.social.SendToFriendDialog
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Group
@@ -242,6 +244,17 @@ fun PlayerMenu(
 
     var showPitchTempoDialog by rememberSaveable {
         mutableStateOf(false)
+    }
+    var showSendToFriend by rememberSaveable { mutableStateOf(false) }
+
+    if (showSendToFriend) {
+        SendToFriendDialog(
+            song = mediaMetadata,
+            onDismiss = {
+                showSendToFriend = false
+                onDismiss()
+            }
+        )
     }
 
     if (showPitchTempoDialog) {
@@ -494,7 +507,7 @@ fun PlayerMenu(
             }
         }
 
-        if (!mediaMetadata.isLocal)
+        if (!mediaMetadata.isLocal) {
             GridMenuItem(
                 icon = Icons.Rounded.Share,
                 title = R.string.share
@@ -502,6 +515,13 @@ fun PlayerMenu(
                 ActivityLog.note(context, database, mediaMetadata.id, SignalKind.SHARE)
                 shareLink(ShareLinks.song(mediaMetadata.id, mediaMetadata.title, mediaMetadata.artists.map { it.name }, mediaMetadata.duration, mediaMetadata.album != null), onDismiss)
             }
+            GridMenuItem(
+                icon = Icons.AutoMirrored.Rounded.Send,
+                title = R.string.social_send_to_friend
+            ) {
+                showSendToFriend = true
+            }
+        }
         // A local file's folder, in the file manager (#150).
         if (mediaMetadata.isLocal && !mediaMetadata.localPath.isNullOrBlank())
             GridMenuItem(

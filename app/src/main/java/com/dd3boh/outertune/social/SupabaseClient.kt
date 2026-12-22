@@ -6,7 +6,9 @@
 
 package com.dd3boh.outertune.social
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.provider.Settings
 import android.util.Log
 import androidx.datastore.preferences.core.edit
 import com.dd3boh.outertune.constants.SupabaseAccessTokenKey
@@ -24,7 +26,14 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -32,6 +41,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -83,6 +93,19 @@ class SupabaseClient(private val context: Context) {
     data class Session(val userId: String, val accessToken: String)
 
     class ApiException(val statusCode: Int, val pgCode: String?, message: String) : Exception(message)
+
+    class RecoveryException(val code: String, val attemptsLeft: Int? = null) : Exception(code)
+
+    @SuppressLint("HardwareIds")
+    fun deviceIdHash(): String? {
+        val raw = runCatching {
+            Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
+        }.getOrNull()?.trim().orEmpty()
+        if (raw.isEmpty() || raw == "9774d56d682e549c") return null
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("sanfa-lyra-device:$raw".toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
 
     suspend fun currentUserId(): String? = context.dataStore[SupabaseUserIdKey]
 
@@ -218,13 +241,15 @@ class SupabaseClient(private val context: Context) {
         username: String,
         displayName: String,
         avatarUrl: String? = null,
+        bio: String? = null,
     ): Result<SocialProfile> = withAuthRequest(
         buildRequest = { sess ->
             val payload = buildJsonObject {
                 put("id", sess.userId)
                 put("username", SupabaseConfig.normalizeUsername(username))
-                put("display_name", displayName.trim().take(50).ifBlank { username })
+                put("display_name", displayName.trim().take(40).ifBlank { username })
                 if (!avatarUrl.isNullOrBlank()) put("avatar_url", avatarUrl)
+                if (bio != null) put("bio", bio.trim().take(120))
                 put("status", "online")
                 put("last_seen_at", nowIsoUtc())
             }
@@ -237,6 +262,97 @@ class SupabaseClient(private val context: Context) {
         parse = { raw ->
             json.decodeFromString<List<SocialProfile>>(raw).firstOrNull()
                 ?: error("Empty profile response")
+        },
+    )
+
+    suspend fun updateProfileHighlights(
+        favoriteSongs: List<ProfileFavoriteSong>,
+        topArtists: List<ProfileTopArtist>,
+        statsSummary: ProfileStatsSummary,
+    ): Result<SocialProfile> = withAuthRequest(
+        buildRequest = { sess ->
+            val payload = buildJsonObject {
+                put("favorite_songs", json.encodeToJsonElement(favoriteSongs))
+                put("top_artists", json.encodeToJsonElement(topArtists))
+                put("stats_summary", json.encodeToJsonElement(statsSummary))
+                put("last_seen_at", nowIsoUtc())
+            }
+            Request.Builder()
+                .url(restUrl("profiles", mapOf("id" to "eq.${sess.userId}")))
+                .supabaseHeaders(sess.accessToken, "return=representation")
+                .patch(payload.toString().toRequestBody(jsonMedia))
+                .build()
+        },
+        parse = { raw -> json.decodeFromString<List<SocialProfile>>(raw).first() },
+    )
+
+    private fun rpcUrl(fn: String): HttpUrl =
+        "${SupabaseConfig.URL}/rest/v1/rpc/$fn".toHttpUrl()
+
+    suspend fun setProfileRecovery(pin: String): Result<Boolean> = withAuthRequest(
+        buildRequest = { sess ->
+            val payload = buildJsonObject {
+                put("p_pin", pin.trim())
+                putNullable("p_device_hash", deviceIdHash())
+            }
+            Request.Builder()
+                .url(rpcUrl("set_profile_recovery"))
+                .supabaseHeaders(sess.accessToken)
+                .post(payload.toString().toRequestBody(jsonMedia))
+                .build()
+        },
+        parse = { raw -> raw.trim().toBooleanStrictOrNull() ?: true },
+    )
+
+    suspend fun hasRecoveryPin(): Result<Boolean> = withAuthRequest(
+        buildRequest = { sess ->
+            Request.Builder()
+                .url(rpcUrl("has_recovery_pin"))
+                .supabaseHeaders(sess.accessToken)
+                .post("{}".toRequestBody(jsonMedia))
+                .build()
+        },
+        parse = { raw -> raw.trim().toBooleanStrictOrNull() ?: false },
+    )
+
+    suspend fun lookupDeviceRecovery(): Result<DeviceRecoveryCandidate?> {
+        val hash = deviceIdHash() ?: return Result.success(null)
+        return withAuthRequest(
+            buildRequest = { sess ->
+                val payload = buildJsonObject { put("p_device_hash", hash) }
+                Request.Builder()
+                    .url(rpcUrl("lookup_device_recovery"))
+                    .supabaseHeaders(sess.accessToken)
+                    .post(payload.toString().toRequestBody(jsonMedia))
+                    .build()
+            },
+            parse = { raw -> json.decodeFromString<List<DeviceRecoveryCandidate>>(raw).firstOrNull() },
+        )
+    }
+
+    suspend fun recoverProfileWithPin(username: String, pin: String): Result<SocialProfile> = withAuthRequest(
+        buildRequest = { sess ->
+            val payload = buildJsonObject {
+                put("p_username", SupabaseConfig.normalizeUsername(username))
+                put("p_pin", pin.trim())
+                putNullable("p_new_device_hash", deviceIdHash())
+            }
+            Request.Builder()
+                .url(rpcUrl("recover_profile_with_pin"))
+                .supabaseHeaders(sess.accessToken)
+                .post(payload.toString().toRequestBody(jsonMedia))
+                .build()
+        },
+        parse = { raw ->
+            val obj = json.parseToJsonElement(raw).jsonObject
+            val ok = obj["ok"]?.jsonPrimitive?.booleanOrNull == true
+            if (!ok) {
+                val err = obj["error"]?.jsonPrimitive?.contentOrNull ?: "UNKNOWN"
+                val left = obj["attempts_left"]?.jsonPrimitive?.intOrNull
+                throw RecoveryException(err, left)
+            }
+            val profileElem = obj["profile"] ?: error("Missing recovered profile")
+            json.decodeFromJsonElement<SocialProfile>(profileElem)
         },
     )
 
@@ -253,12 +369,14 @@ class SupabaseClient(private val context: Context) {
             val payload = buildJsonObject {
                 put("status", status)
                 put("is_playing", isPlaying)
+                put("in_room", roomCode != null)
                 put("last_seen_at", nowIsoUtc())
                 putNullable("current_song_id", songId)
                 putNullable("current_song_title", songTitle?.take(180))
                 putNullable("current_song_artist", songArtist?.take(120))
                 putNullable("current_song_artwork", songArtwork)
-                putNullable("current_room_code", roomCode)
+                // Keep room code private from public friend profiles; Knock-to-Join delivers code on host approval.
+                putNullable("current_room_code", null)
             }
             Request.Builder()
                 .url(restUrl("profiles", mapOf("id" to "eq.${sess.userId}")))
@@ -290,7 +408,10 @@ class SupabaseClient(private val context: Context) {
                     .get()
                     .build()
             },
-            parse = { raw -> json.decodeFromString(raw) },
+            parse = { raw ->
+                json.decodeFromString<List<SocialProfile>>(raw)
+                    .filterNot { it.username.startsWith("old_") }
+            },
         )
     }
 
@@ -339,7 +460,10 @@ class SupabaseClient(private val context: Context) {
                     .get()
                     .build()
             },
-            parse = { raw -> json.decodeFromString(raw) },
+            parse = { raw ->
+                json.decodeFromString<List<SocialProfile>>(raw)
+                    .filterNot { it.username.startsWith("old_") }
+            },
         )
     }
 
@@ -378,6 +502,73 @@ class SupabaseClient(private val context: Context) {
         buildRequest = { sess ->
             Request.Builder()
                 .url(restUrl("friendships", mapOf("id" to "eq.$friendshipId")))
+                .supabaseHeaders(sess.accessToken, "return=minimal")
+                .delete()
+                .build()
+        },
+        parse = { },
+    )
+
+    suspend fun requestToJoinRoom(hostId: String, requesterName: String): Result<RoomJoinRequestRow> = withAuthRequest(
+        buildRequest = { sess ->
+            val payload = buildJsonObject {
+                put("host_id", hostId)
+                put("requester_id", sess.userId)
+                put("requester_name", requesterName.trim().take(40).ifBlank { "Listener" })
+                put("status", "pending")
+                putNullable("room_code", null)
+            }
+            Request.Builder()
+                .url(restUrl("room_join_requests", mapOf("on_conflict" to "host_id,requester_id")))
+                .supabaseHeaders(sess.accessToken, "resolution=merge-duplicates,return=representation")
+                .post(payload.toString().toRequestBody(jsonMedia))
+                .build()
+        },
+        parse = { raw -> json.decodeFromString<List<RoomJoinRequestRow>>(raw).first() },
+    )
+
+    suspend fun fetchRoomJoinRequests(): Result<List<RoomJoinRequestRow>> = withAuthRequest(
+        buildRequest = { sess ->
+            Request.Builder()
+                .url(
+                    restUrl(
+                        "room_join_requests",
+                        mapOf(
+                            "or" to "(host_id.eq.${sess.userId},requester_id.eq.${sess.userId})",
+                            "order" to "updated_at.desc",
+                        )
+                    )
+                )
+                .supabaseHeaders(sess.accessToken)
+                .get()
+                .build()
+        },
+        parse = { raw -> json.decodeFromString(raw) },
+    )
+
+    suspend fun respondRoomJoinRequest(
+        requestId: Long,
+        approve: Boolean,
+        roomCode: String?,
+    ): Result<RoomJoinRequestRow> = withAuthRequest(
+        buildRequest = { sess ->
+            val payload = buildJsonObject {
+                put("status", if (approve) "approved" else "rejected")
+                putNullable("room_code", if (approve) roomCode else null)
+            }
+            Request.Builder()
+                .url(restUrl("room_join_requests", mapOf("id" to "eq.$requestId")))
+                .supabaseHeaders(sess.accessToken, "return=representation")
+                .patch(payload.toString().toRequestBody(jsonMedia))
+                .build()
+        },
+        parse = { raw -> json.decodeFromString<List<RoomJoinRequestRow>>(raw).first() },
+    )
+
+    suspend fun clearHostRoomJoinRequests(): Result<Unit> = withAuthRequest(
+        buildRequest = { sess ->
+            Request.Builder()
+                .url(restUrl("room_join_requests", mapOf("host_id" to "eq.${sess.userId}")))
                 .supabaseHeaders(sess.accessToken, "return=minimal")
                 .delete()
                 .build()
@@ -435,6 +626,7 @@ class SupabaseClient(private val context: Context) {
         songArtist: String? = null,
         songArtwork: String? = null,
         roomCode: String? = null,
+        imageUrl: String? = null,
     ): Result<DirectMessage> = withAuthRequest(
         buildRequest = { sess ->
             val payload = buildJsonObject {
@@ -446,6 +638,7 @@ class SupabaseClient(private val context: Context) {
                 if (!songArtist.isNullOrBlank()) put("song_artist", songArtist)
                 if (!songArtwork.isNullOrBlank()) put("song_artwork", songArtwork)
                 if (!roomCode.isNullOrBlank()) put("room_code", roomCode)
+                if (!imageUrl.isNullOrBlank()) put("image_url", imageUrl)
             }
             Request.Builder()
                 .url(restUrl("direct_messages"))

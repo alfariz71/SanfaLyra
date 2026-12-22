@@ -193,7 +193,7 @@ fun AboutScreen(
 
         Spacer(Modifier.height(4.dp))
 
-        if (BuiltInKeys.official) Row(
+        if (BuiltInKeys.official || BuiltInKeys.sanfaOfficial) Row(
             horizontalArrangement = Arrangement.Center,
             modifier = Modifier.padding(vertical = 16.dp)
         ) {
@@ -211,14 +211,15 @@ fun AboutScreen(
                 modifier = Modifier.padding(horizontal = 8.dp)
             )
 
-            // InterTune's own wiki. It used to point at upstream's, which sent our users to another
-            // project's documentation for an app that has diverged from it.
-            IconLabelButton(
-                text = stringResource(R.string.wiki),
-                icon = Icons.Outlined.Info,
-                onClick = { uriHandler.openUri(com.dd3boh.outertune.constants.WikiLinks.HOME) },
-                modifier = Modifier.padding(horizontal = 8.dp)
-            )
+            // Upstream wiki is only shown for upstream InterTune builds.
+            if (BuiltInKeys.official) {
+                IconLabelButton(
+                    text = stringResource(R.string.wiki),
+                    icon = Icons.Outlined.Info,
+                    onClick = { uriHandler.openUri(com.dd3boh.outertune.constants.WikiLinks.HOME) },
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                )
+            }
         }
 
         Spacer(Modifier.height(96.dp))

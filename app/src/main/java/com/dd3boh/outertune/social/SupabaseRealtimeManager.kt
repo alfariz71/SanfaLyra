@@ -67,6 +67,9 @@ class SupabaseRealtimeManager(private val client: SupabaseClient) {
     private val _roomSyncPackets = MutableSharedFlow<RoomSyncPacket>(extraBufferCapacity = 128)
     val roomSyncPackets: SharedFlow<RoomSyncPacket> = _roomSyncPackets.asSharedFlow()
 
+    private val _roomJoinRequestChanges = MutableSharedFlow<DbChange<RoomJoinRequestRow>>(extraBufferCapacity = 32)
+    val roomJoinRequestChanges: SharedFlow<DbChange<RoomJoinRequestRow>> = _roomJoinRequestChanges.asSharedFlow()
+
     fun start() {
         if (started) return
         started = true
@@ -231,6 +234,7 @@ class SupabaseRealtimeManager(private val client: SupabaseClient) {
                             add(pgChange("*", "profiles"))
                             add(pgChange("*", "friendships"))
                             add(pgChange("*", "direct_messages"))
+                            add(pgChange("*", "room_join_requests"))
                         })
                     })
                 })
@@ -311,6 +315,10 @@ class SupabaseRealtimeManager(private val client: SupabaseClient) {
                     val parsed = record?.let { decode<RoomMessage>(it) } ?: return
                     _roomMessageInserts.tryEmit(parsed)
                 }
+            }
+            "room_join_requests" -> {
+                val parsed = record?.let { decode<RoomJoinRequestRow>(it) }
+                _roomJoinRequestChanges.tryEmit(DbChange(type, parsed, oldRecord))
             }
         }
     }

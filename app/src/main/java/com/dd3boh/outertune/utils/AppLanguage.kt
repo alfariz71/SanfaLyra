@@ -48,7 +48,7 @@ object AppLanguage {
      * list behind Android's App languages page): AppLanguageTest holds it to the values folders.
      */
     val TAGS = listOf(
-        "en", "ar", "az", "be", "bg", "bn", "bn-IN", "bs", "ca", "cs", "de", "el", "en-CA", "es",
+        "en", "ar", "ar-EG", "az", "be", "bg", "bn", "bn-IN", "bs", "ca", "cs", "de", "el", "en-CA", "es",
         "es-US", "et", "fa", "fi", "fil", "fr", "hi", "hr", "hu", "in", "it", "iw", "ja", "ko",
         "ml", "nb-NO", "nl", "pa", "pl", "pt", "pt-BR", "ro", "ru", "sk", "sl", "sr", "sr-Latn",
         "sv", "ta", "te", "th", "tr", "uk", "vi", "zh-CN", "zh-TW",
@@ -64,7 +64,7 @@ object AppLanguage {
      * texts. English's own variants are English and never in it.
      */
     val PARTLY = setOf(
-        "ar", "az", "be", "bg", "bn", "bn-IN", "bs", "ca", "cs", "el", "et", "fa", "fi", "fil", "hr", "hu", "iw",
+        "ar", "ar-EG", "az", "be", "bg", "bn", "bn-IN", "bs", "ca", "cs", "el", "et", "fa", "fi", "fil", "hr", "hu", "iw",
         "ja", "ko", "ml", "nb-NO", "nl", "pa", "pt", "ro", "sk", "sl", "sr", "sr-Latn", "sv", "ta", "te", "th",
         "tr", "uk", "vi", "zh-CN", "zh-TW",
     )

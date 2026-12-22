@@ -164,7 +164,11 @@ class PollChecker @Inject constructor(
      */
     @OptIn(DelicateCoroutinesApi::class)
     suspend fun check(force: Boolean = false): Poll? = withContext(Dispatchers.IO) {
-        if (!Polls.isConfigured) return@withContext null
+        if (!BuiltInKeys.official || !Polls.isConfigured) {
+            _current.value = null
+            _currentAnnouncement.value = null
+            return@withContext null
+        }
 
         val store = context.dataStore
         // One document holds both, so it is fetched when either is wanted, and neither is shown

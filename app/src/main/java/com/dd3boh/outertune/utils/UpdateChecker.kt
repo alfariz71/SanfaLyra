@@ -118,10 +118,10 @@ class UpdateChecker @Inject constructor(
             _available.value = fake
             return@withContext fake
         }
-        // A fork never asks InterTune's releases: they are not its updates (FORKS.md).
-        if (!BuiltInKeys.official) return@withContext null
+        // A third-party fork with its own unknown key does not fetch upstream releases.
+        if (!BuiltInKeys.official && !BuiltInKeys.sanfaOfficial) return@withContext null
         val store = context.dataStore
-        if (!force && !store.get(UpdateCheckEnabledKey, false)) return@withContext null
+        if (!force && !store.get(UpdateCheckEnabledKey, true)) return@withContext null
         // Offline means the check could not be made, not that there is no update: show an update
         // a previous check already found, and let lastCheckFailed tell the caller.
         if (!context.isInternetConnected()) {
@@ -148,7 +148,9 @@ class UpdateChecker @Inject constructor(
         // Android installs an update only when it is signed like the app already there, wherever the apk
         // comes from.
         val book = AddressBook.current
-        val (bodies, fromSite) = askEveryHost(book.releasesApi, ::releaseFrom) { signedLatest(book.update) }
+        val (bodies, fromSite) = askEveryHost(book.releasesApi, ::releaseFrom) {
+            if (BuiltInKeys.official) signedLatest(book.update) else null
+        }
         if (bodies.all { it == null } && fromSite == null) {
             // A network that claims internet access can still fail here: a captive portal, a bad
             // DNS answer, a timeout, GitHub's rate limit. Treated like offline.

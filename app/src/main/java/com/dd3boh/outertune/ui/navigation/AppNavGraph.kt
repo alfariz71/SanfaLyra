@@ -206,16 +206,25 @@ fun NavGraphBuilder.appDestinations(
             AccountScreen(navController, scrollBehavior)
         }
         screen(
-            route = "friends?add={add}",
+            route = "friends?add={add}&tab={tab}",
             arguments = listOf(
                 navArgument("add") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                navArgument("tab") {
                     type = NavType.StringType
                     nullable = true
                     defaultValue = null
                 }
             )
         ) {
-            FriendsScreen(navController, addUsername = it.arguments?.getString("add"))
+            FriendsScreen(
+                navController = navController,
+                addUsername = it.arguments?.getString("add"),
+                initialTab = it.arguments?.getString("tab"),
+            )
         }
         screen(
             route = "chat/{friendId}",

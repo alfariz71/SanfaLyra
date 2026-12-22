@@ -40,8 +40,15 @@ object BuiltInKeys {
         "69c6b5fbf1220a44206e8a3a098f41c78af7f94d2fa56eb3165ca40b9199a2a7",
     )
 
+    private val SANFA_RELEASE_CERTS = setOf(
+        "ecae3351aee9a36e72f779344689df65c2e42b9fe9194e68c10174b721e38bd7",
+    )
+
     @Volatile
     private var genuine = false
+
+    @Volatile
+    private var sanfaGenuine = false
 
     /**
      * Checks the installed app's signature. Called first thing in App.onCreate, so nothing can read
@@ -49,11 +56,14 @@ object BuiltInKeys {
      * each developer's own debug key and are always let through.
      */
     fun verify(context: Context) {
-        // InterTune's own debug and preview builds, not a fork's: theirs carry their own app id.
-        genuine = (BuildConfig.PREVIEW_FEATURES && context.packageName.startsWith(OWN_PACKAGE)) || runCatching { signingCerts(context) }
+        val certs = runCatching { signingCerts(context) }
             .onFailure { Log.w(TAG, "Could not read the app's signature", it) }
             .getOrDefault(emptySet())
-            .any { it in RELEASE_CERTS }
+        // InterTune's own debug and preview builds, not a fork's: theirs carry their own app id.
+        genuine = (BuildConfig.PREVIEW_FEATURES && context.packageName.startsWith(OWN_PACKAGE)) ||
+            certs.any { it in RELEASE_CERTS }
+        sanfaGenuine = BuildConfig.PREVIEW_FEATURES ||
+            context.packageName.startsWith(SANFA_PACKAGE) && certs.any { it in SANFA_RELEASE_CERTS }
         if (!genuine) Log.w(TAG, "Not signed with the InterTune release key, so the built-in keys are off")
         // Here, so that the Last.fm key is never read before LastFmEnd can see the settings.
         LastFmEnd.attach(context)
@@ -67,14 +77,18 @@ object BuiltInKeys {
      */
     val official: Boolean get() = genuine
 
+    /** Whether this build is signed with SanfaLyra's release certificate (or debug/preview). */
+    val sanfaOfficial: Boolean get() = sanfaGenuine
+
     private const val OWN_PACKAGE = "dev.skye.intertune"
+    private const val SANFA_PACKAGE = "dev.sanfa.lyra"
 
     /**
      * Empty once Last.fm has closed (LastFmEnd): every Last.fm feature then takes the way a build
      * without a key takes, and nothing more goes to Last.fm. Read at each use, as the rest.
      */
-    val lastFmApiKey: String get() = if (LastFmEnd.closed()) "" else revealIfGenuine(BuildConfig.LASTFM_API_KEY)
-    val lastFmApiSecret: String get() = if (LastFmEnd.closed()) "" else revealIfGenuine(BuildConfig.LASTFM_API_SECRET)
+    val lastFmApiKey: String get() = if (LastFmEnd.closed()) "" else revealIfAllowed(BuildConfig.LASTFM_API_KEY)
+    val lastFmApiSecret: String get() = if (LastFmEnd.closed()) "" else revealIfAllowed(BuildConfig.LASTFM_API_SECRET)
     val pollsUrl: String get() = revealIfGenuine(BuildConfig.POLLS_URL)
     val pollsMirrors: String get() = revealIfGenuine(BuildConfig.POLLS_MIRRORS)
     val pollsLastResort: String get() = revealIfGenuine(BuildConfig.POLLS_LAST_RESORT)
@@ -82,6 +96,7 @@ object BuiltInKeys {
     val umamiWebsiteId: String get() = revealIfGenuine(BuildConfig.POLLS_UMAMI_WEBSITE_ID)
 
     private fun revealIfGenuine(masked: IntArray): String = if (genuine) reveal(masked) else ""
+    private fun revealIfAllowed(masked: IntArray): String = if (genuine || sanfaGenuine) reveal(masked) else ""
 
     /**
      * Undoes the obfuscation applied at build time. See the note in app/build.gradle.kts: it hides

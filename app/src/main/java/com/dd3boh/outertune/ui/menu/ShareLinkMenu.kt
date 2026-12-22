@@ -70,7 +70,7 @@ fun rememberShareLink(): (link: ShareLink, done: () -> Unit) -> Unit {
     }
 
     return { link, done ->
-        when (val action = ShareLinks.decide(link, if (Unreleased.SHARE_PAGE && BuiltInKeys.official) chosen else ShareLinkKind.YOUTUBE_MUSIC)) {
+        when (val action = ShareLinks.decide(link, if (Unreleased.SHARE_PAGE && (BuiltInKeys.official || BuiltInKeys.sanfaOfficial)) chosen else ShareLinkKind.YOUTUBE_MUSIC)) {
             is ShareAction.Send -> {
                 done()
                 context.shareText(action.text)

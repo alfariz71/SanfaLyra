@@ -11,10 +11,14 @@ import android.util.Log
 import androidx.datastore.preferences.core.edit
 import com.dd3boh.outertune.constants.AccountChannelHandleKey
 import com.dd3boh.outertune.constants.AccountNameKey
+import com.dd3boh.outertune.constants.SocialPinnedSongIdKey
 import com.dd3boh.outertune.constants.SocialShareListeningKey
+import com.dd3boh.outertune.constants.SocialStatsSyncSignatureKey
 import com.dd3boh.outertune.constants.SupabaseDisplayNameKey
 import com.dd3boh.outertune.constants.SupabaseUsernameKey
+import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.models.MediaMetadata
+import com.dd3boh.outertune.together.RoomCode
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.get
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 object SocialRepository {
@@ -42,6 +47,9 @@ object SocialRepository {
     private val _myProfile = MutableStateFlow<SocialProfile?>(null)
     val myProfile: StateFlow<SocialProfile?> = _myProfile.asStateFlow()
 
+    private val _hasRecoveryPin = MutableStateFlow(false)
+    val hasRecoveryPin: StateFlow<Boolean> = _hasRecoveryPin.asStateFlow()
+
     private val _friends = MutableStateFlow<List<FriendEntry>>(emptyList())
     val friends: StateFlow<List<FriendEntry>> = _friends.asStateFlow()
 
@@ -54,6 +62,9 @@ object SocialRepository {
     private val _totalUnreadCount = MutableStateFlow(0)
     val totalUnreadCount: StateFlow<Int> = _totalUnreadCount.asStateFlow()
 
+    private val _totalBadgeCount = MutableStateFlow(0)
+    val totalBadgeCount: StateFlow<Int> = _totalBadgeCount.asStateFlow()
+
     private val _activeChatFriendId = MutableStateFlow<String?>(null)
     val activeChatFriendId: StateFlow<String?> = _activeChatFriendId.asStateFlow()
 
@@ -63,7 +74,17 @@ object SocialRepository {
     private val _roomMessages = MutableStateFlow<List<RoomMessage>>(emptyList())
     val roomMessages: StateFlow<List<RoomMessage>> = _roomMessages.asStateFlow()
 
+    private val _incomingRoomRequests = MutableStateFlow<List<RoomJoinRequestRow>>(emptyList())
+    val incomingRoomRequests: StateFlow<List<RoomJoinRequestRow>> = _incomingRoomRequests.asStateFlow()
+
+    private val _outgoingRoomRequests = MutableStateFlow<Map<String, RoomJoinRequestRow>>(emptyMap())
+    val outgoingRoomRequests: StateFlow<Map<String, RoomJoinRequestRow>> = _outgoingRoomRequests.asStateFlow()
+
+    private val _approvedRoomToJoin = MutableStateFlow<Pair<String, RoomCode>?>(null)
+    val approvedRoomToJoin: StateFlow<Pair<String, RoomCode>?> = _approvedRoomToJoin.asStateFlow()
+
     private var activeRoomCode: String? = null
+    private var currentHostedRoomCode: String? = null
     private var lastSentSignature: String? = null
     private var cachedUnreadBySender: MutableMap<String, Int> = mutableMapOf()
     private val profilesById = mutableMapOf<String, SocialProfile>()
@@ -75,6 +96,7 @@ object SocialRepository {
         appContext = context.applicationContext
         client = SupabaseClient(appContext)
         realtime = SupabaseRealtimeManager(client)
+        SocialChatNotice.registerActionReceiver(appContext)
 
         scope.launch {
             observeRealtime()
@@ -104,6 +126,10 @@ object SocialRepository {
                 it[SupabaseUsernameKey] = mine.username
                 it[SupabaseDisplayNameKey] = mine.displayName
             }
+            _hasRecoveryPin.value = client.hasRecoveryPin().getOrDefault(_hasRecoveryPin.value)
+        } else {
+            _myProfile.value = null
+            _hasRecoveryPin.value = false
         }
         val rows = client.fetchFriendships().getOrNull() ?: emptyList()
         friendshipsCache = rows
@@ -112,6 +138,13 @@ object SocialRepository {
         profiles.forEach { profilesById[it.id] = it }
         cachedUnreadBySender = (client.fetchUnreadCounts().getOrNull() ?: emptyMap()).toMutableMap()
         rebuildFriendLists(myId)
+        refreshRoomJoinRequests(myId)
+    }
+
+    private suspend fun refreshRoomJoinRequests(myId: String) {
+        val rows = client.fetchRoomJoinRequests().getOrNull() ?: return
+        _incomingRoomRequests.value = rows.filter { it.hostId == myId && it.status == "pending" }
+        _outgoingRoomRequests.value = rows.filter { it.requesterId == myId }.associateBy { it.hostId }
     }
 
     private fun rebuildFriendLists(myId: String) {
@@ -136,17 +169,24 @@ object SocialRepository {
         }
         accepted.sortWith(
             compareByDescending<FriendEntry> { it.unreadCount > 0 }
-                .thenByDescending { it.profile.status == "listening" || it.profile.isPlaying }
+                .thenByDescending { it.profile.status == "listening" || it.profile.isPlaying || it.profile.inRoom }
                 .thenByDescending { it.profile.status == "online" }
                 .thenBy { it.profile.displayName.lowercase() }
         )
         _friends.value = accepted
         _pendingIncoming.value = incoming
         _pendingOutgoing.value = outgoing
-        _totalUnreadCount.value = accepted.sumOf { it.unreadCount }
+        val unread = accepted.sumOf { it.unreadCount }
+        _totalUnreadCount.value = unread
+        _totalBadgeCount.value = unread + incoming.size
     }
 
-    private suspend fun observeRealtime() {
+    private suspend fun resolveProfile(userId: String): SocialProfile? =
+        profilesById[userId] ?: client.fetchProfilesByIds(listOf(userId)).getOrNull()?.firstOrNull()?.also {
+            profilesById[it.id] = it
+        }
+
+    private fun observeRealtime() {
         scope.launch {
             realtime.profileChanges.collect { change ->
                 val p = change.record ?: return@collect
@@ -157,8 +197,23 @@ object SocialRepository {
             }
         }
         scope.launch {
-            realtime.friendshipChanges.collect {
-                refreshAll()
+            realtime.friendshipChanges.collect { change ->
+                val myId = client.currentUserId() ?: return@collect
+                val row = change.record
+                val previous = row?.let { r -> friendshipsCache.firstOrNull { it.id == r.id } }
+
+                if (row != null && (row.userLow == myId || row.userHigh == myId)) {
+                    if (change.type == "INSERT" && row.status == "pending" && row.requesterId != myId) {
+                        resolveProfile(row.requesterId)?.let { sender ->
+                            SocialChatNotice.showFriendRequestNotification(appContext, sender)
+                        }
+                    } else if (change.type == "UPDATE" && row.status == "accepted" && row.requesterId == myId && previous?.status != "accepted") {
+                        resolveProfile(row.otherUserId(myId))?.let { friend ->
+                            SocialChatNotice.showFriendAcceptedNotification(appContext, friend)
+                        }
+                    }
+                }
+                refreshAll(myId)
             }
         }
         scope.launch {
@@ -177,7 +232,7 @@ object SocialRepository {
                 } else if (msg.receiverId == myId) {
                     cachedUnreadBySender[msg.senderId] = (cachedUnreadBySender[msg.senderId] ?: 0) + 1
                     rebuildFriendLists(myId)
-                    val senderName = profilesById[msg.senderId]?.displayName
+                    val senderName = resolveProfile(msg.senderId)?.displayName
                         ?: profilesById[msg.senderId]?.username?.let { "@$it" }
                         ?: "SanfaLyra"
                     SocialChatNotice.showMessageNotification(appContext, senderName, msg.senderId, msg)
@@ -194,11 +249,40 @@ object SocialRepository {
                 }
             }
         }
+        scope.launch {
+            realtime.roomJoinRequestChanges.collect { change ->
+                val myId = client.currentUserId() ?: return@collect
+                val req = change.record
+                if (req != null && req.hostId == myId && req.status == "pending" && (change.type == "INSERT" || change.type == "UPDATE")) {
+                    if (!SocialChatNotice.inFront()) {
+                        SocialChatNotice.showRoomJoinRequestNotification(appContext, req)
+                    }
+                } else if (req != null && req.requesterId == myId && change.type == "UPDATE") {
+                    val hostName = resolveProfile(req.hostId)?.displayName ?: "Host"
+                    if (req.status == "approved" && !req.roomCode.isNullOrBlank()) {
+                        RoomCode.parse(req.roomCode)?.let { code ->
+                            _approvedRoomToJoin.value = hostName to code
+                        }
+                        if (!SocialChatNotice.inFront()) {
+                            SocialChatNotice.showRoomJoinResultNotification(appContext, hostName, true, req.roomCode)
+                        }
+                    } else if (req.status == "rejected") {
+                        SocialChatNotice.showRoomJoinResultNotification(appContext, hostName, false, null)
+                    }
+                }
+                refreshRoomJoinRequests(myId)
+            }
+        }
     }
 
-    suspend fun saveProfile(username: String, displayName: String): Result<SocialProfile> {
+    suspend fun saveProfile(
+        username: String,
+        displayName: String,
+        avatarUrl: String? = _myProfile.value?.avatarUrl,
+        bio: String? = null,
+    ): Result<SocialProfile> {
         val clean = SupabaseConfig.normalizeUsername(username)
-        val res = client.upsertMyProfile(clean, displayName)
+        val res = client.upsertMyProfile(clean, displayName, avatarUrl, bio)
         res.getOrNull()?.let { saved ->
             _myProfile.value = saved
             profilesById[saved.id] = saved
@@ -209,6 +293,128 @@ object SocialRepository {
             realtime.start()
         }
         return res
+    }
+
+    suspend fun setRecoveryPin(pin: String): Result<Boolean> {
+        val res = client.setProfileRecovery(pin)
+        if (res.getOrNull() == true) {
+            _hasRecoveryPin.value = true
+        }
+        return res
+    }
+
+    suspend fun lookupDeviceRecovery(): DeviceRecoveryCandidate? =
+        client.lookupDeviceRecovery().getOrNull()
+
+    suspend fun recoverWithPin(username: String, pin: String): Result<SocialProfile> {
+        val res = client.recoverProfileWithPin(username, pin)
+        res.getOrNull()?.let { restored ->
+            _myProfile.value = restored
+            _hasRecoveryPin.value = true
+            profilesById[restored.id] = restored
+            appContext.dataStore.edit {
+                it[SupabaseUsernameKey] = restored.username
+                it[SupabaseDisplayNameKey] = restored.displayName
+            }
+            realtime.start()
+            refreshAll(restored.id)
+        }
+        return res
+    }
+
+    suspend fun syncHighlightsFromDatabase(
+        database: MusicDatabase,
+        pinnedSongOverride: ProfileFavoriteSong? = null,
+        force: Boolean = false,
+    ) {
+        if (!initialized) return
+        val mine = _myProfile.value ?: return
+        val ds = appContext.dataStore
+        if (pinnedSongOverride != null) {
+            ds.edit { it[SocialPinnedSongIdKey] = pinnedSongOverride.id }
+        }
+        val pinnedId = pinnedSongOverride?.id ?: ds[SocialPinnedSongIdKey]
+
+        val mostPlayed = runCatching { database.mostPlayedSongs(0L, 12, 0).first() }.getOrDefault(emptyList())
+        val liked = runCatching { database.likedSongsByPlayCountAsc().first() }.getOrDefault(emptyList())
+        val topArtistRows = runCatching { database.statsMostPlayedArtists(0L, 5).first() }.getOrDefault(emptyList())
+        val totals = runCatching { database.statsTotals(0L, Long.MAX_VALUE) }.getOrNull()
+
+        val candidates = (mostPlayed + liked)
+            .filter { !it.song.isLocal && it.song.title.isNotBlank() }
+            .distinctBy { it.id }
+            .map { song ->
+                ProfileFavoriteSong(
+                    id = song.id,
+                    title = song.song.title.take(120),
+                    artist = song.artists.joinToString { a -> a.name }.ifBlank { "SanfaLyra" }.take(100),
+                    artwork = song.song.thumbnailUrl?.takeIf { url -> url.startsWith("https://") },
+                )
+            }
+
+        val orderedSongs = buildList {
+            if (pinnedSongOverride != null) {
+                add(pinnedSongOverride)
+            } else if (!pinnedId.isNullOrBlank()) {
+                val fromLocal = candidates.firstOrNull { it.id == pinnedId }
+                    ?: mine.favoriteSongs.firstOrNull { it.id == pinnedId }
+                if (fromLocal != null) add(fromLocal)
+            }
+            for (c in candidates) {
+                if (size >= 5) break
+                if (none { it.id == c.id }) add(c)
+            }
+        }
+
+        val topArtists = topArtistRows
+            .map { ProfileTopArtist(name = it.artist.artist.name.take(80), plays = it.plays) }
+            .filter { it.name.isNotBlank() }
+            .take(3)
+
+        val statsSummary = ProfileStatsSummary(
+            totalHours = ((totals?.playedMs ?: 0L) / 3_600_000L).toInt(),
+            totalPlays = totals?.listens ?: 0,
+        )
+
+        val sig = "${orderedSongs.joinToString(",") { it.id }}|${topArtists.joinToString(",") { "${it.name}:${it.plays}" }}|${statsSummary.totalHours}:${statsSummary.totalPlays}"
+        if (!force && ds[SocialStatsSyncSignatureKey] == sig && mine.favoriteSongs.isNotEmpty()) return
+
+        client.updateProfileHighlights(orderedSongs, topArtists, statsSummary).getOrNull()?.let { updated ->
+            _myProfile.value = updated
+            profilesById[updated.id] = updated
+            ds.edit { it[SocialStatsSyncSignatureKey] = sig }
+        }
+    }
+
+    suspend fun clearPinnedSongAndSync(database: MusicDatabase) {
+        if (!initialized) return
+        appContext.dataStore.edit { it.remove(SocialPinnedSongIdKey) }
+        syncHighlightsFromDatabase(database, pinnedSongOverride = null, force = true)
+    }
+
+    fun computeMusicMatchPercent(mine: SocialProfile?, other: SocialProfile): Int? {
+        if (mine == null || mine.id == other.id) return null
+        val mySongIds = mine.favoriteSongs.map { it.id }.toSet()
+        val otherSongIds = other.favoriteSongs.map { it.id }.toSet()
+        val myArtists = (mine.topArtists.map { it.name.lowercase() } +
+            mine.favoriteSongs.map { it.artist.lowercase() }).filter { it.isNotBlank() }.toSet()
+        val otherArtists = (other.topArtists.map { it.name.lowercase() } +
+            other.favoriteSongs.map { it.artist.lowercase() }).filter { it.isNotBlank() }.toSet()
+
+        if ((mySongIds.isEmpty() && myArtists.isEmpty()) || (otherSongIds.isEmpty() && otherArtists.isEmpty())) {
+            return null
+        }
+
+        val songOverlap = if (mySongIds.isNotEmpty() && otherSongIds.isNotEmpty()) {
+            mySongIds.intersect(otherSongIds).size.toFloat() / maxOf(mySongIds.size, otherSongIds.size)
+        } else 0f
+
+        val artistOverlap = if (myArtists.isNotEmpty() && otherArtists.isNotEmpty()) {
+            myArtists.intersect(otherArtists).size.toFloat() / maxOf(myArtists.size, otherArtists.size)
+        } else 0f
+
+        val raw = ((songOverlap * 0.55f + artistOverlap * 0.45f) * 100f).toInt()
+        return raw.coerceIn(18, 99)
     }
 
     fun suggestedDefaults(): Pair<String, String> {
@@ -243,6 +449,33 @@ object SocialRepository {
         return res
     }
 
+    suspend fun requestToJoinRoom(hostId: String): Result<RoomJoinRequestRow> {
+        val myName = _myProfile.value?.displayName ?: _myProfile.value?.username ?: "Listener"
+        val res = client.requestToJoinRoom(hostId, myName)
+        res.getOrNull()?.let { row ->
+            _outgoingRoomRequests.value = _outgoingRoomRequests.value + (hostId to row)
+        }
+        return res
+    }
+
+    suspend fun respondRoomJoinRequest(requestId: Long, approve: Boolean): Result<RoomJoinRequestRow> {
+        SocialChatNotice.cancelRoomJoinRequest(appContext, requestId)
+        val roomCode = currentHostedRoomCode ?: activeRoomCode
+        val canApprove = approve && !roomCode.isNullOrBlank()
+        val res = client.respondRoomJoinRequest(requestId, approve = canApprove, roomCode = if (canApprove) roomCode else null)
+        _incomingRoomRequests.value = _incomingRoomRequests.value.filterNot { it.id == requestId }
+        return res
+    }
+
+    fun respondRoomJoinFromBackground(requestId: Long, approve: Boolean) {
+        if (!initialized) return
+        scope.launch { respondRoomJoinRequest(requestId, approve) }
+    }
+
+    fun consumeApprovedRoom() {
+        _approvedRoomToJoin.value = null
+    }
+
     suspend fun openDirectChat(friendId: String) {
         _activeChatFriendId.value = friendId
         SocialChatNotice.cancelForFriend(appContext, friendId)
@@ -270,6 +503,7 @@ object SocialRepository {
         body: String,
         song: MediaMetadata? = null,
         roomCode: String? = null,
+        imageUrl: String? = null,
     ): Result<DirectMessage> {
         val res = client.sendDirectMessage(
             receiverId = friendId,
@@ -279,6 +513,7 @@ object SocialRepository {
             songArtist = song?.artists?.joinToString { it.name },
             songArtwork = song?.thumbnailUrl?.takeIf { it.startsWith("https://") },
             roomCode = roomCode,
+            imageUrl = imageUrl,
         )
         res.getOrNull()?.let { sent ->
             if (_activeChatFriendId.value == friendId && _activeChatMessages.value.none { it.id == sent.id }) {
@@ -291,6 +526,7 @@ object SocialRepository {
     fun enterRoom(roomTag: String, roomPretty: String) {
         if (!initialized) return
         activeRoomCode = roomPretty
+        currentHostedRoomCode = roomPretty
         realtime.joinRoom(roomTag, roomPretty)
         scope.launch {
             val msgs = client.fetchRoomMessages(roomPretty).getOrNull() ?: emptyList()
@@ -303,8 +539,11 @@ object SocialRepository {
     fun exitRoom() {
         if (!initialized) return
         activeRoomCode = null
+        currentHostedRoomCode = null
         _roomMessages.value = emptyList()
+        _incomingRoomRequests.value = emptyList()
         realtime.leaveRoom()
+        scope.launch { client.clearHostRoomJoinRequests() }
     }
 
     suspend fun sendRoomChatMessage(
@@ -350,6 +589,7 @@ object SocialRepository {
         val artist = effectiveSong?.artists?.joinToString { it.name }
         val artwork = effectiveSong?.thumbnailUrl?.takeIf { it.startsWith("https://") }
         val effectiveRoom = if (shareListening && !offline) roomCode else null
+        currentHostedRoomCode = if (!offline) roomCode else null
 
         val sig = "$status|$songId|$isPlaying|$effectiveRoom"
         if (sig == lastSentSignature) return

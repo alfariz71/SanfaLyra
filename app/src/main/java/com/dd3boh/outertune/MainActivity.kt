@@ -73,7 +73,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -216,6 +218,7 @@ import com.dd3boh.outertune.playback.MediaControllerViewModel
 import com.dd3boh.outertune.playback.MusicService
 import com.dd3boh.outertune.playback.PlayerConnection
 import com.dd3boh.outertune.search.SystemSearch
+import com.dd3boh.outertune.social.SocialRepository
 import com.dd3boh.outertune.utils.AddressBook
 import com.dd3boh.outertune.utils.YouTubeLink
 import com.dd3boh.outertune.ui.dialog.RoomLeaveToPlay
@@ -1001,6 +1004,9 @@ class MainActivity : ComponentActivity() {
                 // more than once in two minutes, so this is cheap to call on every open. Failure
                 // is silent on purpose: nobody opened a music player to be told GitHub is down.
                 coroutineScope.launch { updateChecker.check() }
+                coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    com.dd3boh.outertune.social.SocialRepository.syncHighlightsFromDatabase(database)
+                }
 
                 // Same contract as the update check: nothing happens unless the user opted in, it
                 // rate limits itself, and failure is silent.
@@ -1688,6 +1694,47 @@ class MainActivity : ComponentActivity() {
                     // themselves once the player is there, so only while the app is on screen (OpensOnScreen).
                     var togetherInvite by remember { mutableStateOf<RoomCode?>(null) }
                     togetherInvite?.let { code -> OpensOnScreen { TogetherInviteDialog(code, playerConnection, onDone = { togetherInvite = null }) } }
+
+                    val incomingRoomRequests by SocialRepository.incomingRoomRequests.collectAsState()
+                    val approvedRoomToJoin by SocialRepository.approvedRoomToJoin.collectAsState()
+                    incomingRoomRequests.firstOrNull()?.let { knock ->
+                        OpensOnScreen {
+                            AlertDialog(
+                                onDismissRequest = {
+                                    coroutineScope.launch { SocialRepository.respondRoomJoinRequest(knock.id, approve = false) }
+                                },
+                                title = { Text(stringResource(R.string.social_room_request_title)) },
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            R.string.social_room_request_body,
+                                            knock.requesterName.ifBlank { "Friend" },
+                                        )
+                                    )
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        coroutineScope.launch { SocialRepository.respondRoomJoinRequest(knock.id, approve = true) }
+                                    }) { Text(stringResource(R.string.social_allow)) }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = {
+                                        coroutineScope.launch { SocialRepository.respondRoomJoinRequest(knock.id, approve = false) }
+                                    }) { Text(stringResource(R.string.social_deny)) }
+                                },
+                            )
+                        }
+                    }
+                    LaunchedEffect(approvedRoomToJoin) {
+                        val approved = approvedRoomToJoin ?: return@LaunchedEffect
+                        SocialRepository.consumeApprovedRoom()
+                        Toaster.show(
+                            this@MainActivity,
+                            getString(R.string.social_room_request_approved, approved.first),
+                            Toast.LENGTH_SHORT,
+                        )
+                        togetherInvite = approved.second
+                    }
                     // An invite to the room this phone is in already opens that room's screen.
                     var roomScreen by remember { mutableStateOf(false) }
                     if (roomScreen && playerConnection != null) OpensOnScreen {
@@ -1713,6 +1760,7 @@ class MainActivity : ComponentActivity() {
                         val searchWords = SystemSearch.searchOf(link)
                         val invite = if (togetherAvailable && RoomCode.isInviteLink(link)) RoomCode.parse(link) else null
                         val friendInviteUsername = AddressBook.parseProfileLink(link)
+                        val openFriendsRequests = link.startsWith("sanfalyra://friends")
                         val chatFriendId = link.takeIf { it.startsWith("sanfalyra://chat/") }
                             ?.removePrefix("sanfalyra://chat/")
                             ?.substringBefore('?')
@@ -1728,6 +1776,9 @@ class MainActivity : ComponentActivity() {
                             navController.navigate("chat/$chatFriendId")
                         } else if (friendInviteUsername != null) {
                             navController.navigate("friends?add=${friendInviteUsername.urlEncode()}")
+                        } else if (openFriendsRequests) {
+                            val tab = if (link.contains("tab=requests")) "requests" else "friends"
+                            navController.navigate("friends?tab=$tab")
                         } else if (libraryPlaylist != null) {
                             navController.navigate("local_playlist/$libraryPlaylist")
                         } else if (SystemSearch.isHeard(link)) {
@@ -3079,7 +3130,7 @@ internal fun launchLink(action: String?, data: String?, text: String?, fromRecen
  */
 internal fun linkOpensPage(link: String): Boolean {
     if (SystemSearch.playlistOf(link) != null || SystemSearch.searchOf(link) != null || SystemSearch.isHeard(link)) return true
-    if (AddressBook.parseProfileLink(link) != null || link.startsWith("sanfalyra://chat/")) return true
+    if (AddressBook.parseProfileLink(link) != null || link.startsWith("sanfalyra://chat/") || link.startsWith("sanfalyra://friends")) return true
     return when (val parsed = YouTubeLink.parse(link)) {
         null -> false
         is YouTubeLink.Video -> !parsed.playNow

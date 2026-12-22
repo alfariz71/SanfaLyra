@@ -18,6 +18,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.Send
+import com.dd3boh.outertune.ui.screens.social.SendToFriendDialog
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -170,6 +172,7 @@ fun SongMenu(
         downloadUtil.isDownloaded(song.id) || runCatching { playerConnection.service.playerCache.holdsWhole(song.id) }.getOrDefault(false)
     }
     var showBlockArtist by rememberSaveable { mutableStateOf(false) }
+    var showSendToFriend by rememberSaveable { mutableStateOf(false) }
     val blockable = remember(song.artists) { blockChoices(song.artists) }
     val dontPlay = if (Unreleased.ARTIST_BLOCK) rememberDontPlay() else DontPlay.NONE
     // A file of the phone's: the line Excluded scan paths gets for it, so that Remove from library holds through
@@ -364,7 +367,7 @@ fun SongMenu(
                 navController.navigate("album/${song.song.albumId}")
             }
         }
-        if (!song.song.isLocal)
+        if (!song.song.isLocal) {
             GridMenuItem(
                 icon = Icons.Rounded.Share,
                 title = R.string.share
@@ -372,6 +375,13 @@ fun SongMenu(
                 ActivityLog.note(context, database, song.id, SignalKind.SHARE)
                 shareLink(ShareLinks.song(song.id, song.song.title, song.artists.map { it.name }, song.song.duration, song.song.albumId != null), onDismiss)
             }
+            GridMenuItem(
+                icon = Icons.AutoMirrored.Rounded.Send,
+                title = R.string.social_send_to_friend
+            ) {
+                showSendToFriend = true
+            }
+        }
         // A local file's folder, in the file manager (#150).
         if (song.song.isLocal && !song.song.localPath.isNullOrBlank())
             GridMenuItem(
@@ -445,6 +455,16 @@ fun SongMenu(
         if (Unreleased.ARTIST_BLOCK && blockable.isNotEmpty()) {
             GridMenuItem(icon = BlockArtistIcon, title = R.string.menu_block_artist) { showBlockArtist = true }
         }
+    }
+
+    if (showSendToFriend) {
+        SendToFriendDialog(
+            song = song.toMediaMetadata(),
+            onDismiss = {
+                showSendToFriend = false
+                onDismiss()
+            }
+        )
     }
 
     /**

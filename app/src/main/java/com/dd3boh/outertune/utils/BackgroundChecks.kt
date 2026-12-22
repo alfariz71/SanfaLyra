@@ -75,7 +75,7 @@ class BackgroundCheckWorker(
 
         // Each half is gated on its own opt in, exactly as it is in the app. A background schedule
         // must not become a way to check something the user turned off.
-        if (context.dataStore.get(UpdateCheckEnabledKey, false)) {
+        if (context.dataStore.get(UpdateCheckEnabledKey, true)) {
             runCatching { deps.updateChecker().check() }
                 .onSuccess { update ->
                     // check() returns the same pending update on every run, fetched again or
@@ -103,7 +103,7 @@ class BackgroundCheckWorker(
                 .onFailure { Log.w(TAG, "Update check failed", ErrorText.forLog(it)) }
         }
 
-        if (context.dataStore.get(PollsEnabledKey, false)) {
+        if (BuiltInKeys.official && context.dataStore.get(PollsEnabledKey, false)) {
             runCatching { deps.pollChecker().check() }
                 .onSuccess { poll ->
                     if (poll != null && shouldNotifyPoll(poll.id, context.dataStore.get(LastNotifiedPollIdKey, ""))) {

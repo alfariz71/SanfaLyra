@@ -18,6 +18,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.Send
+import com.dd3boh.outertune.ui.screens.social.SendToFriendDialog
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -114,6 +116,7 @@ fun YouTubeSongMenu(
         mutableStateOf(false)
     }
     var showBlockArtist by rememberSaveable { mutableStateOf(false) }
+    var showSendToFriend by rememberSaveable { mutableStateOf(false) }
     val blockable = remember(song.id) { blockChoices(song.artists) }
     val dontPlay = if (Unreleased.ARTIST_BLOCK) rememberDontPlay() else DontPlay.NONE
 
@@ -276,6 +279,12 @@ fun YouTubeSongMenu(
             ActivityLog.note(context, database, song.id, SignalKind.SHARE)
             shareLink(ShareLinks.song(song.id, song.title, song.artists.map { it.name }, song.duration ?: 0, song.album != null), onDismiss)
         }
+        GridMenuItem(
+            icon = Icons.AutoMirrored.Rounded.Send,
+            title = R.string.social_send_to_friend
+        ) {
+            showSendToFriend = true
+        }
         // Beside Block artist, before it as the song comes before its artist, and after every item
         // anyone knows the place of (DontPlay).
         if (Unreleased.ARTIST_BLOCK) {
@@ -296,6 +305,16 @@ fun YouTubeSongMenu(
      * Dialogs
      * ---------------------------
      */
+
+    if (showSendToFriend) {
+        SendToFriendDialog(
+            song = song.toMediaMetadata(),
+            onDismiss = {
+                showSendToFriend = false
+                onDismiss()
+            }
+        )
+    }
 
     if (showChooseQueueDialog) {
         AddToQueueDialog(

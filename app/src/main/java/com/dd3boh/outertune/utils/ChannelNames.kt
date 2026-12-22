@@ -45,6 +45,7 @@ object ChannelNames {
         ProposalNotice.CHANNEL_ID to R.string.together_proposals_channel,
         RecapAlert.CHANNEL_ID to R.string.recap_name,
         SocialChatNotice.CHANNEL_ID to R.string.social_notif_channel_chat,
+        SocialChatNotice.SOCIAL_CHANNEL_ID to R.string.social_notif_channel_social,
     )
 
     /**

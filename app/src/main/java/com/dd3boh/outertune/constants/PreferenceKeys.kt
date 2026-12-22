@@ -1145,6 +1145,8 @@ val SupabaseUserIdKey = stringPreferencesKey("supabaseUserId")
 val SupabaseUsernameKey = stringPreferencesKey("supabaseUsername")
 val SupabaseDisplayNameKey = stringPreferencesKey("supabaseDisplayName")
 val SocialShareListeningKey = booleanPreferencesKey("socialShareListening")
+val SocialPinnedSongIdKey = stringPreferencesKey("socialPinnedSongId")
+val SocialStatsSyncSignatureKey = stringPreferencesKey("socialStatsSyncSignature")
 
 val LanguageCodeToName = mapOf(
     "af" to "Afrikaans",
@@ -1201,6 +1203,7 @@ val LanguageCodeToName = mapOf(
     "iw" to "עברית",
     "ur" to "اردو",
     "ar" to "العربية",
+    "ar-EG" to "العربية (مصر)",
     "fa" to "فارسی",
     "ne" to "नेपाली",
     "mr" to "मराठी",

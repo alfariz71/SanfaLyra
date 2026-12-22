@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_history">محلي</string>
+    <string name="remote_history">أونلاين</string>
+    <string name="back">رجوع</string>
+    <string name="action_next">اللي بعده</string>
+    <string name="play">شغّل</string>
+    <string name="search">ابحث</string>
+    <string name="settings">الإعدادات</string>
+    <string name="about">عن التطبيق</string>
+    <string name="action_cancel">إلغاء</string>
+    <string name="delete">امسح</string>
+    <string name="share">شارك</string>
+    <string name="retry">حاول تاني</string>
+    <string name="play_next">شغّل اللي بعده</string>
+    <string name="add_to_queue">ضيف للقائمة</string>
+    <string name="add_to_playlist">ضيف لبلاي ليست</string>
+    <string name="action_download">نزّل</string>
+    <string name="shuffle">عشوائي</string>
+    <string name="action_like">إعجاب</string>
+    <string name="menu_dislike">مش عاجبني</string>
+    <string name="toggle_lyrics">كلمات الأغنية</string>
+    <string name="queue">قائمة التشغيل</string>
+    <string name="player">المشغل</string>
+    <string name="theme">المظهر</string>
+    <string name="default_">الافتراضي</string>
+    <string name="small">صغير</string>
+    <string name="big">كبير</string>
+    <string name="login_failed">معرفناش نسجل دخول</string>
+    <string name="action_login">سجل دخول</string>
+    <string name="action_logout">اخرج</string>
+    <string name="not_logged_in">مش مسجل دخول</string>
+    <string name="listen_history">سجل السماع</string>
+    <string name="search_history">سجل البحث</string>
+    <string name="favorite_artists">الفنانين المفضلين</string>
+    <string name="crash_report_title">SanfaLyra قفل فجأة المرة اللي فاتت</string>
+    <string name="crash_report_text">معلش على العطل ده. تقرير المشكلة اتسجل على تليفونك ومش بيتبعت لأي مكان.</string>
+    <string name="crash_report_github">بلّغ على GitHub</string>
+    <string name="crash_report_copy">نسخ</string>
+    <string name="crash_report_dismiss">تجاهل</string>
+    <string name="crash_report_copied">اتنسخ تمام</string>
+</resources>

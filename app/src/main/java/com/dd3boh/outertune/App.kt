@@ -102,7 +102,17 @@ import com.dd3boh.outertune.utils.CheckedPictureFetcher
 import com.dd3boh.outertune.utils.CheckedPictureKeyer
 import com.dd3boh.outertune.utils.CheckedPictures
 import com.dd3boh.outertune.utils.SignedDocument
+import com.dd3boh.outertune.constants.SignedAddressesKey
+import com.dd3boh.outertune.constants.SignedAddressesKeyIdKey
+import com.dd3boh.outertune.constants.SignedAddressesSeqKey
 import com.dd3boh.outertune.constants.SignedNewsKey
+import com.dd3boh.outertune.constants.SignedNewsSeqKey
+import com.dd3boh.outertune.constants.SignedUpdateSeqKey
+import com.dd3boh.outertune.constants.CachedPollsJsonKey
+import com.dd3boh.outertune.constants.LastNotifiedPollIdKey
+import com.dd3boh.outertune.constants.PollsEnabledKey
+import com.dd3boh.outertune.constants.AnnouncementsEnabledKey
+import com.dd3boh.outertune.constants.UsageCountEnabledKey
 import com.dd3boh.outertune.constants.LastPollFetchKey
 import com.dd3boh.outertune.utils.YTPlayerUtils
 import com.zionhuang.innertube.YouTube
@@ -255,11 +265,29 @@ class App : Application(), SingletonImageLoader.Factory {
         YTPlayerUtils.streamMemory = StreamOrder.decode(dataStore[StreamOrderKey])
         // The maintainer's playback block, from the document fetched last: see RemoteRoutes. It is
         // read again whenever the document is. Only a signed one, in date (SignedDocument).
-        RemoteRoutes.read(
-            dataStore[SignedNewsKey]?.takeIf { SignedDocument.inDate(it, System.currentTimeMillis()) },
-            BuildConfig.VERSION_CODE,
-            dataStore[LastPollFetchKey] ?: 0L,
-        )
+        if (!BuiltInKeys.official) {
+            GlobalScope.launch(Dispatchers.IO) {
+                dataStore.edit { prefs ->
+                    prefs.remove(SignedAddressesKey)
+                    prefs.remove(SignedAddressesKeyIdKey)
+                    prefs.remove(SignedAddressesSeqKey)
+                    prefs.remove(SignedUpdateSeqKey)
+                    prefs.remove(SignedNewsKey)
+                    prefs.remove(SignedNewsSeqKey)
+                    prefs.remove(CachedPollsJsonKey)
+                    prefs.remove(LastNotifiedPollIdKey)
+                    prefs[PollsEnabledKey] = false
+                    prefs[AnnouncementsEnabledKey] = false
+                    prefs[UsageCountEnabledKey] = false
+                }
+            }
+        } else {
+            RemoteRoutes.read(
+                dataStore[SignedNewsKey]?.takeIf { SignedDocument.inDate(it, System.currentTimeMillis()) },
+                BuildConfig.VERSION_CODE,
+                dataStore[LastPollFetchKey] ?: 0L,
+            )
+        }
         YTPlayerUtils.warmIfTheWebClientServedLast()
         YTPlayerUtils.onStreamMemoryChanged = { changed ->
             GlobalScope.launch { dataStore.edit { it[StreamOrderKey] = changed } }

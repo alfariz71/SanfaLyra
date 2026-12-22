@@ -772,7 +772,7 @@ fun HomeScreen(
 
         ScrollToTopManager(navController, lazylistState)
         val tilesBeside = LocalLandscape.current.active
-        val unreadSocial by SocialRepository.totalUnreadCount.collectAsState()
+        val unreadSocial by SocialRepository.totalBadgeCount.collectAsState()
         LazyColumn(
             state = lazylistState,
             contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),

@@ -151,24 +151,19 @@ object AddressBook {
         bookLastResort = newsLastResort.mapNotNull(::beside),
         update = listOf("$SITE/news/latest.json"),
         releasesApi = listOf("https://api.github.com/repos/alfariz71/SanfaLyra/releases/latest"),
-        donors = listOf("$SITE/news/donors.json"),
+        donors = emptyList(),
         donorsReadme = listOf("https://raw.githubusercontent.com/alfariz71/SanfaLyra/visionos-fix/README.md"),
-        report = listOf("$SITE/api/report"),
+        report = emptyList(),
         count = count,
-        // The community server: support, bug reports from people without a GitHub account, releases, crypto gifts.
-        community = listOf(NamedAddress(DISCORD, "https://discord.gg/68jmqhMjXk")),
+        community = emptyList(),
         forum = "$GITHUB/discussions",
         code = GITHUB,
         releases = "$GITHUB/releases",
         issues = "$GITHUB/issues",
-        // InterTune's Ko-fi (8 Nov 2026), cards and PayPal; GitHub Sponsors on his own account beside it (21 Nov 2026).
-        donate = listOf(
-            NamedAddress(KO_FI, "https://ko-fi.com/intertune"),
-            NamedAddress(GITHUB_SPONSORS, "https://github.com/sponsors/ItzSkyeYT"),
-        ),
+        donate = emptyList(),
         wiki = "$SITE/wiki/",
-        translate = "https://hosted.weblate.org/engage/intertune/",
-        mail = "intertune.dev@gmail.com",
+        translate = "",
+        mail = "",
         share = SHARE,
         room = ROOM,
         nostr = relays,
@@ -342,6 +337,10 @@ object AddressBook {
 
     /** At the start, before anything reads an address: the book taken before, while its key stands. */
     fun load(context: Context) {
+        if (!BuiltInKeys.official) {
+            taken = null
+            return
+        }
         val store = context.dataStore
         val payload = store[SignedAddressesKey] ?: return
         val key = store[SignedAddressesKeyIdKey] ?: return
