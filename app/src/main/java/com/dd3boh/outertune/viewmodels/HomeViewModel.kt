@@ -9,6 +9,7 @@ import com.dd3boh.outertune.constants.ContentLanguageKey
 import com.dd3boh.outertune.constants.ContentCountryKey
 import com.dd3boh.outertune.models.AiFilter
 import com.dd3boh.outertune.models.ContentFilter
+import com.dd3boh.outertune.playback.queues.WebVideoQueue
 import com.dd3boh.outertune.engine.PastSeeds
 import com.dd3boh.outertune.constants.EngineOverridesKey
 import com.dd3boh.outertune.engine.EngineTuning
@@ -949,10 +950,10 @@ class HomeViewModel @Inject constructor(
         // marks. They keep their artists, so a blocked artist leaves those rows too (ArtistBlock).
         val hidden = ContentFilter.current
         val block = hidden.blocked
-        val quickPicksPool = block.library(quickPicksPool)
-        val discoverPool = block.library(discoverPool)
-        val forgottenPool = block.library(forgottenPool)
-        val keepListeningPool = block.library(keepListeningPool)
+        val quickPicksPool = block.library(quickPicksPool).filter(::isMusicTrack)
+        val discoverPool = block.library(discoverPool).filter(::isMusicTrack)
+        val forgottenPool = block.library(forgottenPool).filter(::isMusicTrack)
+        val keepListeningPool = block.library(keepListeningPool).filter { it !is Song || isMusicTrack(it) }
         // And AI songs, out of every row, the library's too, but never a song of the library itself
         // or of a playlist the listener made (AiFilter). Off unless its setting is on.
         val ai = AiFilter.current
@@ -1009,7 +1010,7 @@ class HomeViewModel @Inject constructor(
             return LeanRow.compose(quickPicksPool.filter { it.id in cardIds && !ai.hidesInRecommendations(it) }, tidied, lead, 20, EngineParams.DEFAULT.columns, { it.id }, { laneOf[it.id] }, { it.artists.firstOrNull()?.name })
         }
         fun local(items: List<LocalItem>) = pass.row(items.filter { (it as? Song)?.song?.id !in goneIds && (it as? Song)?.let(ai::hidesInRecommendations) != true }, false, { (it as? Song)?.song?.id }, { (it as? Song)?.song?.title }, { (it as? Song)?.artists?.firstOrNull()?.name }, { (it as? Song)?.artists?.firstOrNull()?.id })
-        fun yt(items: List<YTItem>, fresh: Boolean = false, maxPerArtist: Int = Int.MAX_VALUE) = pass.row(items.filter { (it as? SongItem)?.id !in goneIds && !hidden.hides(it) && !ai.hidesInRecommendations(it) }, fresh, { (it as? SongItem)?.id }, { (it as? SongItem)?.title }, { (it as? SongItem)?.artists?.firstOrNull()?.name }, { (it as? SongItem)?.artists?.firstOrNull()?.id }, { false }, maxPerArtist)
+        fun yt(items: List<YTItem>, fresh: Boolean = false, maxPerArtist: Int = Int.MAX_VALUE) = pass.row(items.filter { (it as? SongItem)?.id !in goneIds && !hidden.hides(it) && !ai.hidesInRecommendations(it) && isMusicYtItem(it) }, fresh, { (it as? SongItem)?.id }, { (it as? SongItem)?.title }, { (it as? SongItem)?.artists?.firstOrNull()?.name }, { (it as? SongItem)?.artists?.firstOrNull()?.id }, { false }, maxPerArtist)
         // Whichever Quick picks row is on screen goes first; the other is not shown and must not
         // claim songs from the rows below it.
         val ytShown = ytRowOnScreen(ytQuickPicksPool)
@@ -1355,6 +1356,47 @@ class HomeViewModel @Inject constructor(
             }.onFailure { Log.w("HomeViewModel", "Could not keep the Quick picks row", it) }
         }
     }
+    enum class HomeFeedMode { ALL, MUSIC, PODCASTS }
+
+    val homeFeedMode = MutableStateFlow(HomeFeedMode.ALL)
+    val podcastShelves = MutableStateFlow<List<HomePage.Section>>(emptyList())
+    val podcastLoading = MutableStateFlow(false)
+    val recentPodcasts = MutableStateFlow<List<Song>>(emptyList())
+
+    fun setHomeFeedMode(mode: HomeFeedMode) {
+        homeFeedMode.value = mode
+        if (mode == HomeFeedMode.PODCASTS && podcastShelves.value.isEmpty() && !podcastLoading.value) {
+            loadPodcastShelves()
+        }
+    }
+
+    private fun isMusicTrack(song: Song): Boolean =
+        song.song.duration <= 0 || song.song.duration < WebVideoQueue.PODCAST_MIN_DURATION_SECONDS
+
+    private fun isMusicYtItem(item: YTItem): Boolean =
+        item !is SongItem || (
+            !item.isPodcastEpisode &&
+                (item.duration == null || item.duration!! < WebVideoQueue.PODCAST_MIN_DURATION_SECONDS)
+            )
+
+    private fun loadPodcastShelves() {
+        viewModelScope.launch(Dispatchers.IO) {
+            podcastLoading.value = true
+            runCatching {
+                recentPodcasts.value = database.mostPlayedSongs(0L, limit = 40).first()
+                    .filter { it.song.duration >= WebVideoQueue.PODCAST_MIN_DURATION_SECONDS }
+                    .distinctBy { it.id }
+                    .take(15)
+            }
+            YouTube.homePodcastShelves()
+                .onSuccess { shelves ->
+                    if (shelves.isNotEmpty()) podcastShelves.value = shelves
+                }
+                .onFailure { reportException(it) }
+            podcastLoading.value = false
+        }
+    }
+
     val forgottenFavorites = MutableStateFlow<List<Song>?>(null)
     val keepListening = MutableStateFlow<List<LocalItem>?>(null)
     val similarRecommendations = MutableStateFlow<List<SimilarRecommendation>?>(null)
@@ -1452,7 +1494,10 @@ class HomeViewModel @Inject constructor(
         // Into the pool once, when it is settled: the Discover row's pass can run at any moment of
         // a load, and it used to find the library's songs standing in while the engine built.
         val libraryPicks = database.quickPicks()
-            .first().take(60).shuffled()
+            .first()
+            .filter(::isMusicTrack)
+            .take(60)
+            .shuffled()
         if (source == QuickPicksSource.ENGINE || source == QuickPicksSource.COMPARE) {
             val engine = runCatching { buildEngineRow(force) }.onFailure { reportException(it) }.getOrDefault(emptyList())
             enginePoolForCompare = engine
@@ -1474,9 +1519,15 @@ class HomeViewModel @Inject constructor(
 
         // Twice a row's worth, with what was shown lately at the back, so a refresh is the other
         // half rather than the same twenty shuffled.
-        forgottenPool = recentlyShown.order("forgotten", database.forgottenFavorites().first().shuffled().take(40)) { it.id }
+        forgottenPool = recentlyShown.order(
+            "forgotten",
+            database.forgottenFavorites().first().filter(::isMusicTrack).shuffled().take(40)
+        ) { it.id }
 
-        val keepListeningSongs = recentlyShown.order("keep", database.mostPlayedSongs(fromTimeStamp, limit = 30, offset = 5).first().shuffled()) { it.id }
+        val keepListeningSongs = recentlyShown.order(
+            "keep",
+            database.mostPlayedSongs(fromTimeStamp, limit = 30, offset = 5).first().filter(::isMusicTrack).shuffled()
+        ) { it.id }
             .take(10)
         val keepListeningAlbums = database.mostPlayedAlbums(fromTimeStamp, limit = 8, offset = 2)
             .first().filter(::keepListeningAlbum).shuffled().take(5)
@@ -1627,6 +1678,9 @@ class HomeViewModel @Inject constructor(
 
         // In long since, asked as the pass began; awaited so the pass ends with all it asked for.
         playlistsAsked?.await()
+        if (podcastShelves.value.isEmpty() || force) {
+            loadPodcastShelves()
+        }
         isLoading.value = false
         LoadTiming.mark("home load end")
     }
@@ -1761,7 +1815,7 @@ class HomeViewModel @Inject constructor(
             // Similar to songs
             val songRecommendations =
                 database.mostPlayedSongs(fromTimeStamp, limit = 10).first()
-                    .filter { it.album != null }
+                    .filter { it.album != null && isMusicTrack(it) }
                     .shuffled().take(2)
                     .mapNotNull { song ->
                         val endpoint = YouTube.next(WatchEndpoint(videoId = song.id)).getOrNull()?.relatedEndpoint
@@ -1773,6 +1827,7 @@ class HomeViewModel @Inject constructor(
                             // Rhapsody live at Live Aid, and the related shelf does sometimes carry a
                             // version of the seed.
                             items = (page.songs
+                                .filter { isMusicYtItem(it) }
                                 .filterNot { it.id == song.id || SongVersions.isVersionOf(it.title, song.song.title) }
                                 .shuffled().take(8) +
                                     page.albums.shuffled().take(4) +

@@ -6,8 +6,10 @@
 
 package com.dd3boh.outertune.ui.screens.social
 
+import android.Manifest
 import android.content.ClipData
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -98,6 +100,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -148,7 +151,9 @@ import com.dd3boh.outertune.utils.AddressBook
 import com.dd3boh.outertune.utils.Toaster
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.utils.shareSheet
+import androidx.core.content.ContextCompat
 import com.zionhuang.innertube.models.WatchEndpoint
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -191,13 +196,27 @@ fun FriendsScreen(
     var devicePin by rememberSaveable { mutableStateOf("") }
     var deviceRecovering by remember { mutableStateOf(false) }
     var deviceRecoverError by remember { mutableStateOf<String?>(null) }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var notificationAsked by rememberSaveable { mutableStateOf(false) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { }
 
     LaunchedEffect(Unit) {
         refreshing = true
         SocialRepository.refreshAll()
+        nowMs = System.currentTimeMillis()
         refreshing = false
         if (SocialRepository.myProfile.value == null && !devicePopupDismissed) {
             deviceCandidate = SocialRepository.lookupDeviceRecovery()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            delay(30_000L)
+            nowMs = System.currentTimeMillis()
         }
     }
 
@@ -205,6 +224,13 @@ fun FriendsScreen(
         if (myProfile != null) {
             deviceCandidate = null
             SocialRepository.syncHighlightsFromDatabase(database)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !notificationAsked &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationAsked = true
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
     }
 
@@ -630,6 +656,7 @@ fun FriendsScreen(
                         items(friends, key = { "friend_${it.profile.id}" }) { entry ->
                             CompactFriendRow(
                                 entry = entry,
+                                nowMs = nowMs,
                                 roomKnockStatus = outgoingRoomRequests[entry.profile.id]?.status,
                                 onViewProfile = { inspectedFriend = entry },
                                 onChat = { navController.navigate("chat/${entry.profile.id}") },
@@ -1349,7 +1376,7 @@ private fun SearchUserRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(12.dp),
         ) {
-            AvatarCircle(name = profile.displayName, status = profile.status, avatarUrl = profile.avatarUrl, sizeDp = 40)
+            AvatarCircle(name = profile.displayName, status = profile.effectiveStatus(), avatarUrl = profile.avatarUrl, sizeDp = 40)
             Column(modifier = Modifier.weight(1f)) {
                 Text(profile.displayName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                 Text("@${profile.username}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1426,7 +1453,7 @@ private fun PendingRequestCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(12.dp),
         ) {
-            AvatarCircle(name = entry.profile.displayName, status = entry.profile.status, avatarUrl = entry.profile.avatarUrl, sizeDp = 40)
+            AvatarCircle(name = entry.profile.displayName, status = entry.profile.effectiveStatus(), avatarUrl = entry.profile.avatarUrl, sizeDp = 40)
             Column(modifier = Modifier.weight(1f)) {
                 Text(entry.profile.displayName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                 Text("@${entry.profile.username}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1446,6 +1473,7 @@ private fun PendingRequestCard(
 @Composable
 private fun CompactFriendRow(
     entry: FriendEntry,
+    nowMs: Long,
     roomKnockStatus: String?,
     onViewProfile: () -> Unit,
     onChat: () -> Unit,
@@ -1455,9 +1483,10 @@ private fun CompactFriendRow(
 ) {
     val profile = entry.profile
     var menuOpen by remember { mutableStateOf(false) }
-    val showTrack = profile.status != "offline" &&
-        !profile.currentSongId.isNullOrBlank() &&
-        !profile.currentSongTitle.isNullOrBlank()
+    val effStatus = profile.effectiveStatus(nowMs)
+    val showTrack = profile.effectiveShowTrack(nowMs)
+    val isPlayingNow = profile.effectiveIsPlaying(nowMs)
+    val inRoomNow = profile.effectiveInRoom(nowMs)
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1479,12 +1508,12 @@ private fun CompactFriendRow(
             ) {
                 AvatarCircle(
                     name = profile.displayName,
-                    status = if (profile.inRoom) "listening" else profile.status,
+                    status = if (inRoomNow) "listening" else effStatus,
                     avatarUrl = profile.avatarUrl,
                     sizeDp = 42,
                     vinylArtworkUrl = if (showTrack) profile.currentSongArtwork else null,
                     showVinyl = showTrack,
-                    spinning = showTrack && profile.isPlaying,
+                    spinning = showTrack && isPlayingNow,
                 )
             }
 
@@ -1520,7 +1549,7 @@ private fun CompactFriendRow(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    profile.inRoom -> {
+                    inRoomNow -> {
                         Text(
                             text = stringResource(R.string.social_in_listen_together),
                             style = MaterialTheme.typography.bodySmall,
@@ -1528,7 +1557,7 @@ private fun CompactFriendRow(
                             maxLines = 1,
                         )
                     }
-                    profile.status != "offline" -> {
+                    effStatus != "offline" -> {
                         Text(
                             text = stringResource(R.string.social_status_active_now),
                             style = MaterialTheme.typography.bodySmall,
@@ -1561,7 +1590,7 @@ private fun CompactFriendRow(
                     }
                 }
 
-                if (profile.inRoom) {
+                if (inRoomNow) {
                     val waiting = roomKnockStatus == "pending"
                     FilledTonalIconButton(
                         enabled = !waiting,

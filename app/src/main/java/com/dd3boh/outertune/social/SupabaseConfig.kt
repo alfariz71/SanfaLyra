@@ -8,6 +8,8 @@ package com.dd3boh.outertune.social
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import java.util.Calendar
+import java.util.TimeZone
 
 object SupabaseConfig {
     const val URL = "https://rwiblzbazflmosdvtqbl.supabase.co"
@@ -15,7 +17,13 @@ object SupabaseConfig {
     const val REALTIME_WSS =
         "wss://rwiblzbazflmosdvtqbl.supabase.co/realtime/v1/websocket?apikey=$PUBLISHABLE_KEY&vsn=1.0.0"
 
+    /** Friend presence older than 2.5 minutes without a heartbeat is treated as offline. */
+    const val PRESENCE_STALE_MS = 150_000L
+
     private val USERNAME_REGEX = Regex("^[a-z0-9_]{3,24}$")
+    private val ISO_UTC_REGEX = Regex(
+        """^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}(?::?\d{2})?)?$"""
+    )
 
     fun normalizeUsername(raw: String): String =
         raw.trim().removePrefix("@").lowercase()
@@ -23,6 +31,40 @@ object SupabaseConfig {
             .take(24)
 
     fun isValidUsername(username: String): Boolean = USERNAME_REGEX.matches(username)
+
+    /** Parses Postgres / ISO-8601 timestamps into UTC epoch milliseconds, or null if malformed. */
+    fun parseIsoUtcMillis(raw: String?): Long? {
+        val text = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val match = ISO_UTC_REGEX.matchEntire(text) ?: return null
+        val year = match.groupValues[1].toIntOrNull() ?: return null
+        val month = match.groupValues[2].toIntOrNull() ?: return null
+        val day = match.groupValues[3].toIntOrNull() ?: return null
+        val hour = match.groupValues[4].toIntOrNull() ?: return null
+        val minute = match.groupValues[5].toIntOrNull() ?: return null
+        val second = match.groupValues[6].toIntOrNull() ?: return null
+        val fracRaw = match.groupValues[7]
+        val millis = if (fracRaw.isEmpty()) 0 else fracRaw.take(3).padEnd(3, '0').toIntOrNull() ?: 0
+        val zoneToken = match.groupValues[8]
+
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            isLenient = false
+            clear()
+            set(year, month - 1, day, hour, minute, second)
+            set(Calendar.MILLISECOND, millis)
+        }
+        val baseUtc = runCatching { cal.timeInMillis }.getOrNull() ?: return null
+        val offsetMs = when {
+            zoneToken.isEmpty() || zoneToken == "Z" -> 0L
+            else -> {
+                val sign = if (zoneToken[0] == '-') -1L else 1L
+                val digits = zoneToken.substring(1).replace(":", "")
+                val offH = digits.take(2).toIntOrNull() ?: return null
+                val offM = if (digits.length >= 4) digits.substring(2, 4).toIntOrNull() ?: return null else 0
+                sign * ((offH * 60L) + offM) * 60_000L
+            }
+        }
+        return baseUtc - offsetMs
+    }
 }
 
 @Serializable
@@ -74,7 +116,28 @@ data class SocialProfile(
     @SerialName("last_seen_at") val lastSeenAt: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
-)
+) {
+    /** True only when the user isn't marked offline and sent a heartbeat recently. */
+    fun isPresenceFresh(nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (status == "offline") return false
+        val seenMs = SupabaseConfig.parseIsoUtcMillis(lastSeenAt) ?: return false
+        return (nowMs - seenMs) <= SupabaseConfig.PRESENCE_STALE_MS
+    }
+
+    fun effectiveStatus(nowMs: Long = System.currentTimeMillis()): String =
+        if (!isPresenceFresh(nowMs)) "offline" else status
+
+    fun effectiveIsPlaying(nowMs: Long = System.currentTimeMillis()): Boolean =
+        isPresenceFresh(nowMs) && isPlaying
+
+    fun effectiveShowTrack(nowMs: Long = System.currentTimeMillis()): Boolean =
+        isPresenceFresh(nowMs) &&
+            !currentSongId.isNullOrBlank() &&
+            !currentSongTitle.isNullOrBlank()
+
+    fun effectiveInRoom(nowMs: Long = System.currentTimeMillis()): Boolean =
+        isPresenceFresh(nowMs) && inRoom
+}
 
 @Serializable
 data class FriendshipRow(
@@ -117,6 +180,7 @@ data class RoomMessage(
     @SerialName("created_at") val createdAt: String? = null,
 )
 
+@Serializable
 data class FriendEntry(
     val friendship: FriendshipRow,
     val profile: SocialProfile,

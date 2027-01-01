@@ -317,7 +317,7 @@ fun SendToFriendDialog(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.padding(10.dp),
                             ) {
-                                AvatarCircle(name = entry.profile.displayName, status = entry.profile.status, avatarUrl = entry.profile.avatarUrl, sizeDp = 38)
+                                AvatarCircle(name = entry.profile.displayName, status = entry.profile.effectiveStatus(), avatarUrl = entry.profile.avatarUrl, sizeDp = 38)
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = entry.profile.displayName,

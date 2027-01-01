@@ -9,10 +9,13 @@ package com.dd3boh.outertune.ui.screens.search
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_ALBUM
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_ARTIST
+import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_CHANNEL
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_COMMUNITY_PLAYLIST
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_FEATURED_PLAYLIST
+import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_PODCAST
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_SONG
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_VIDEO
+import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_WEB_VIDEO
 
 /**
  * A page of results starts on the filter its route names. A search edited on a page of results is
@@ -32,6 +35,7 @@ object SearchFilters {
     private val NAMES = listOf(
         "songs" to FILTER_SONG,
         "videos" to FILTER_VIDEO,
+        "podcasts" to FILTER_PODCAST,
         "albums" to FILTER_ALBUM,
         "artists" to FILTER_ARTIST,
         "community_playlists" to FILTER_COMMUNITY_PLAYLIST,
@@ -40,6 +44,8 @@ object SearchFilters {
 
     /** The filter a route names, or null, All, for no name or one no chip has. */
     fun of(name: String?): YouTube.SearchFilter? = NAMES.firstOrNull { it.first == name }?.second
+
+    fun ofValue(value: String?): YouTube.SearchFilter? = NAMES.firstOrNull { it.second.value == value }?.second
 
     fun nameOf(filter: YouTube.SearchFilter?): String? = NAMES.firstOrNull { it.second == filter }?.first
 

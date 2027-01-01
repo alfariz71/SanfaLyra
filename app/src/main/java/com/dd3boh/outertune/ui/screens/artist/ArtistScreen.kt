@@ -93,6 +93,7 @@ import com.dd3boh.outertune.db.entities.ArtistEntity
 import com.dd3boh.outertune.extensions.toMediaItem
 import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.queues.ListQueue
+import com.dd3boh.outertune.playback.queues.WebVideoQueue
 import com.dd3boh.outertune.playback.queues.YouTubeQueue
 import com.dd3boh.outertune.ui.component.AutoResizeText
 import com.dd3boh.outertune.ui.component.FloatingTopBar
@@ -271,11 +272,22 @@ fun ArtistScreen(
                     Button(
                         onClick = {
                             val watchEndpoint = artistPage?.artist?.shuffleEndpoint ?: artistPage?.artist?.playEndpoint
+                            val channelSongs = artistPage?.sections?.flatMap { it.items }?.filterIsInstance<SongItem>().orEmpty()
                             if (!showLocal && watchEndpoint != null) {
                                 playerConnection.playQueue(
                                     YouTubeQueue(watchEndpoint),
                                     isRadio = true,
                                     title = artistName
+                                )
+                            } else if (!showLocal && channelSongs.isNotEmpty()) {
+                                playerConnection.playQueue(
+                                    ListQueue(
+                                        title = artistName,
+                                        items = channelSongs.distinctBy { it.id }.map { it.toMediaMetadata() },
+                                        startShuffled = true,
+                                    ),
+                                    isRadio = false,
+                                    title = artistName,
                                 )
                             } else {
                                 // librarySongs is only the three-song preview on this page, so
@@ -461,11 +473,13 @@ fun ArtistScreen(
                 }
 
                 if (!showLocal) artistPage?.sections?.fastForEachIndexed { sectionIndex, section ->
-                    val isSongsSection = (section.items.firstOrNull() as? SongItem)?.album != null
+                    val isWebChannelSection = section.moreEndpoint?.browseId?.startsWith("WEB_CHANNEL:") == true &&
+                        section.items.firstOrNull() is SongItem
+                    val isSongsSection = (section.items.firstOrNull() as? SongItem)?.album != null || isWebChannelSection
 
                     item {
                         NavigationTitle(
-                            title = if (isSongsSection) stringResource(R.string.songs) else section.title,
+                            title = if (isSongsSection && !isWebChannelSection) stringResource(R.string.songs) else section.title,
                             onClick = section.moreEndpoint?.let {
                                 {
                                     navController.navigate("artist/${viewModel.artistId}/items?browseId=${it.browseId}?params=${it.params}")
@@ -561,13 +575,15 @@ fun ArtistScreen(
                                                 .combinedClickable(
                                                     onClick = {
                                                         when (item) {
-                                                            is SongItem -> playerConnection.playQueue(
-                                                                YouTubeQueue.radio(
-                                                                    item.toMediaMetadata()
-                                                                ),
-                                                                isRadio = true,
-                                                                title = artistPage.artist.title
-                                                            )
+                                                            is SongItem -> {
+                                                                val isWebMedia = WebVideoQueue.isPodcastOrWebVideo(item)
+                                                                playerConnection.playQueue(
+                                                                    if (isWebMedia) WebVideoQueue(item.toMediaMetadata(), queueTitle = artistPage.artist.title)
+                                                                    else YouTubeQueue.radio(item.toMediaMetadata()),
+                                                                    isRadio = !isWebMedia,
+                                                                    title = artistPage.artist.title
+                                                                )
+                                                            }
 
                                                             is AlbumItem -> navController.navigate(
                                                                 "album/${item.id}"

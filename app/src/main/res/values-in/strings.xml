@@ -29,6 +29,7 @@
     <string name="filter_liked">Disukai</string>
     <string name="filter_downloaded">Diunduh</string>
     <string name="filter_all">Semua</string>
+    <string name="filter_music">Musik</string>
     <string name="filter_songs">Lagu</string>
     <string name="filter_videos">Video</string>
     <string name="filter_albums">Album</string>
@@ -36,7 +37,11 @@
     <string name="filter_playlists">Daftar putar</string>
     <string name="filter_community_playlists">Daftar putar komunitas</string>
     <string name="filter_featured_playlists">Daftar putar unggulan</string>
+    <string name="filter_podcasts">Podcast</string>
+    <string name="filter_youtube_videos">Video YT</string>
+    <string name="filter_channels">Channel</string>
     <string name="filter_bookmarked">Ditandai</string>
+    <string name="recent_podcasts">Podcast baru diputar</string>
     <string name="no_results_found">Tidak ada hasil yang ditemukan</string>
     <string name="from_your_library">Dari pustaka Anda</string>
     <string name="liked_songs">Lagu yang disukai</string>

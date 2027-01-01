@@ -542,6 +542,77 @@ class InnerTube {
         )
     }
 
+    private fun HttpRequestBuilder.webClient() {
+        if (NetworkPatience.weak) {
+            timeout {
+                connectTimeoutMillis = NetworkPatience.connectTimeoutMs()
+                socketTimeoutMillis = NetworkPatience.socketTimeoutMs()
+                requestTimeoutMillis = NetworkPatience.requestTimeoutMs()
+            }
+        }
+        contentType(ContentType.Application.Json)
+        headers {
+            append("X-Goog-Api-Format-Version", "1")
+            append("X-YouTube-Client-Name", YouTubeClient.WEB.clientId)
+            append("X-YouTube-Client-Version", YouTubeClient.WEB.clientVersion)
+            append("X-Origin", "https://www.youtube.com")
+            append("Referer", "https://www.youtube.com/")
+            visitorData?.let { append("X-Goog-Visitor-Id", it) }
+        }
+        userAgent(YouTubeClient.WEB.userAgent)
+        parameter("prettyPrint", false)
+    }
+
+    suspend fun searchWeb(
+        query: String? = null,
+        params: String? = null,
+        continuation: String? = null,
+    ) = httpClient.post(YouTubeClient.API_URL_YOUTUBE + "search") {
+        webClient()
+        setBody(
+            SearchBody(
+                context = YouTubeClient.WEB.toContext(locale, visitorData, null),
+                query = query,
+                params = params,
+                continuation = continuation,
+            )
+        )
+    }
+
+    suspend fun browseWeb(
+        browseId: String? = null,
+        params: String? = null,
+        continuation: String? = null,
+    ) = httpClient.post(YouTubeClient.API_URL_YOUTUBE + "browse") {
+        webClient()
+        setBody(
+            BrowseBody(
+                context = YouTubeClient.WEB.toContext(locale, visitorData, null),
+                browseId = browseId,
+                params = params,
+                continuation = continuation,
+            )
+        )
+    }
+
+    suspend fun nextWeb(
+        videoId: String,
+        continuation: String? = null,
+    ) = httpClient.post(YouTubeClient.API_URL_YOUTUBE + "next") {
+        webClient()
+        setBody(
+            NextBody(
+                context = YouTubeClient.WEB.toContext(locale, visitorData, null),
+                videoId = videoId,
+                playlistId = null,
+                playlistSetVideoId = null,
+                index = null,
+                params = null,
+                continuation = continuation,
+            )
+        )
+    }
+
     suspend fun getSearchSuggestions(
         client: YouTubeClient,
         input: String,

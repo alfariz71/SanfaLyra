@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.ui.screens.recap
 
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.ui.graphics.Color
 import com.dd3boh.outertune.ui.screens.recap.ActorId.A
 import com.dd3boh.outertune.ui.screens.recap.ActorId.B
 import com.dd3boh.outertune.ui.screens.recap.ActorId.C
@@ -91,18 +92,22 @@ internal object Choreography {
 
     private val hide = Pose.HIDE
 
-    /** The start screen: the big blob round the year, a tunnel of three papers. */
+    /** The start screen: layered Liquid Glass obsidian/silver blob round the year. */
     val start = listOf(
         Poses(
             0f, mapOf(
-                A to pose(Paper.BLOB, at = Spot.YEAR, s = 424f, c = listOf(Pink, Lemon, Blue), k = listOf(1f, 0.85f, 0.73f)),
-                B to pose(Paper.BURST, 38f, 640f, 86f, c = listOf(Lemon), spin = 60f),
-                C to pose(Paper.TRI, 382f, 644f, 92f, -14f, listOf(Cream, Ink), listOf(1f, 0.46f)),
-                D to pose(Paper.CIRCLE, 356f, 116f, 50f, c = listOf(Ink, Lemon), k = listOf(1f, 0.44f)),
-                F to pose(Paper.PILL, 40f, 330f, 120f, -62f, listOf(Blue)),
-                R to pose(at = Spot.YEAR, s = 440f, w = 3f, c = listOf(Ink), o = 0.5f),
-                Q to pose(x = 66f, y = 112f, s = 84f, r = -8f, c = listOf(Ink)),
-                H to pose(x = 392f, y = 312f, s = 110f, c = listOf(Ink), o = 0.3f),
+                A to pose(
+                    Paper.BLOB, at = Spot.YEAR, s = 424f,
+                    c = listOf(Color(0xFF232836), Color(0xFF1B1F2B), Color(0xFF131620)),
+                    k = listOf(1f, 0.85f, 0.73f)
+                ),
+                B to pose(Paper.BURST, 38f, 640f, 86f, c = listOf(Color(0xFF2D3344)), spin = 60f),
+                C to pose(Paper.TRI, 382f, 644f, 92f, -14f, listOf(Color(0xFFE7EAF2), Color(0xFF1F2432)), listOf(1f, 0.46f)),
+                D to pose(Paper.CIRCLE, 356f, 116f, 50f, c = listOf(Color(0xFF1B1F2B), Color(0xFFD6DCE8)), k = listOf(1f, 0.44f)),
+                F to pose(Paper.PILL, 40f, 330f, 120f, -62f, listOf(Color(0xFF262C3B))),
+                R to pose(at = Spot.YEAR, s = 440f, w = 2.5f, c = listOf(Color(0xFFD6DCE8)), o = 0.28f),
+                Q to pose(x = 66f, y = 112f, s = 84f, r = -8f, c = listOf(Color(0xFFC4CAD8)), o = 0.55f),
+                H to pose(x = 392f, y = 312f, s = 110f, c = listOf(Color(0xFFC4CAD8)), o = 0.22f),
             )
         )
     )

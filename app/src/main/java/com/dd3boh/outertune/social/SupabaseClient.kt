@@ -64,6 +64,8 @@ class SupabaseClient(private val context: Context) {
 
     private val authMutex = Mutex()
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
+    @Volatile
+    var onTokenRefreshed: ((String) -> Unit)? = null
 
     @Serializable
     private data class AuthUser(val id: String)
@@ -175,6 +177,7 @@ class SupabaseClient(private val context: Context) {
             if (!uid.isNullOrBlank()) prefs[SupabaseUserIdKey] = uid
             prefs[SupabaseTokenExpiresAtKey] = expiresAtMs
         }
+        onTokenRefreshed?.invoke(token)
     }
 
     private suspend fun <T> withAuthRequest(
@@ -631,6 +634,27 @@ class SupabaseClient(private val context: Context) {
         parse = { raw ->
             json.decodeFromString<List<UnreadRow>>(raw).groupingBy { it.senderId }.eachCount()
         },
+    )
+
+    suspend fun fetchUnreadMessages(limit: Int = 20): Result<List<DirectMessage>> = withAuthRequest(
+        buildRequest = { sess ->
+            Request.Builder()
+                .url(
+                    restUrl(
+                        "direct_messages",
+                        mapOf(
+                            "receiver_id" to "eq.${sess.userId}",
+                            "read_at" to "is.null",
+                            "order" to "created_at.desc",
+                            "limit" to limit.toString(),
+                        )
+                    )
+                )
+                .supabaseHeaders(sess.accessToken)
+                .get()
+                .build()
+        },
+        parse = { raw -> json.decodeFromString<List<DirectMessage>>(raw).asReversed() },
     )
 
     suspend fun sendDirectMessage(

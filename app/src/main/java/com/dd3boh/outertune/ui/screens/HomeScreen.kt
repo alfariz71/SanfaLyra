@@ -134,8 +134,10 @@ import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.queues.ListQueue
+import com.dd3boh.outertune.playback.queues.WebVideoQueue
 import com.dd3boh.outertune.playback.queues.YouTubeAlbumRadio
 import com.dd3boh.outertune.playback.queues.YouTubeQueue
+import com.dd3boh.outertune.viewmodels.HomeViewModel.HomeFeedMode
 import com.dd3boh.outertune.ui.component.AnnouncementBanner
 import com.dd3boh.outertune.ui.component.AnnouncementDialog
 import com.dd3boh.outertune.ui.component.AutoBlockerNote
@@ -335,6 +337,10 @@ fun HomeScreen(
     val explorePage by viewModel.explorePage.collectWhileShown()
 
     val selectedChip by viewModel.selectedChip.collectWhileShown()
+    val homeFeedMode by viewModel.homeFeedMode.collectWhileShown()
+    val podcastShelves by viewModel.podcastShelves.collectWhileShown()
+    val podcastLoading by viewModel.podcastLoading.collectWhileShown()
+    val recentPodcasts by viewModel.recentPodcasts.collectWhileShown()
 
     val allLocalItems by viewModel.allLocalItems.collectWhileShown()
     val allYtItems by viewModel.allYtItems.collectWhileShown()
@@ -398,6 +404,8 @@ fun HomeScreen(
                                         ),
                                         origin = PlayOrigin.HOME_ROW,
                                     )
+                                } else if (song.duration >= WebVideoQueue.PODCAST_MIN_DURATION_SECONDS) {
+                                    playerConnection.playQueue(WebVideoQueue(song), isRadio = false)
                                 } else {
                                     playerConnection.playQueue(YouTubeQueue.radio(song), isRadio = true)
                                 }
@@ -482,14 +490,18 @@ fun HomeScreen(
                 .combinedClickable(
                     onClick = {
                         when (item) {
-                            is SongItem -> playerConnection.playQueue(
-                                YouTubeQueue(
-                                    item.endpoint ?: WatchEndpoint(
-                                        videoId = item.id
-                                    ), item.toMediaMetadata()
-                                ),
-                                isRadio = true,
-                            )
+                            is SongItem -> {
+                                val isWebMedia = WebVideoQueue.isPodcastOrWebVideo(item)
+                                playerConnection.playQueue(
+                                    if (isWebMedia) WebVideoQueue(item.toMediaMetadata())
+                                    else YouTubeQueue(
+                                        item.endpoint ?: WatchEndpoint(
+                                            videoId = item.id
+                                        ), item.toMediaMetadata()
+                                    ),
+                                    isRadio = !isWebMedia,
+                                )
+                            }
 
                             is AlbumItem -> navController.navigate("album/${item.id}")
                             is ArtistItem -> navController.navigate("artist/${item.id}")
@@ -862,13 +874,16 @@ fun HomeScreen(
                 }
             }
 
-            item(key = "chips", contentType = "chips") {
-                // With a kept row the last feed's chips stand in until this one's, so Quick picks below does not drop.
+            item(key = "home_mode_chips", contentType = "chips") {
                 ChipsRow(
-                    chips = (homePage?.chips ?: if (Unreleased.KEPT_QUICK_PICKS) keptChips else null)?.mapNotNull { it to it.title } ?: emptyList(),
-                    currentValue = selectedChip,
-                    onValueUpdate = {
-                        viewModel.toggleChip(it)
+                    chips = listOf(
+                        HomeFeedMode.ALL to stringResource(R.string.filter_all),
+                        HomeFeedMode.MUSIC to stringResource(R.string.filter_music),
+                        HomeFeedMode.PODCASTS to stringResource(R.string.filter_podcasts),
+                    ),
+                    currentValue = homeFeedMode,
+                    onValueUpdate = { mode ->
+                        mode?.let { viewModel.setHomeFeedMode(it) }
                     }
                 )
             }
@@ -977,6 +992,7 @@ fun HomeScreen(
             //
             // The YouTube source does fall back to the local list, because YouTube sends no shelf
             // at all while signed out.
+            if (homeFeedMode != HomeFeedMode.PODCASTS) {
             val ytPicks = if (Unreleased.KEPT_QUICK_PICKS) fill?.yt else ytQuickPicks?.takeIf { ytShelfShown }
             val localPicks = if (Unreleased.KEPT_QUICK_PICKS) fill?.local.orEmpty() else quickPicks.orEmpty()
 
@@ -1412,7 +1428,13 @@ fun HomeScreen(
                 }
             }
 
-            homePage?.sections?.forEachIndexed { index, it ->
+            homePage?.sections
+                ?.filter { sec ->
+                    homeFeedMode != HomeFeedMode.MUSIC ||
+                        (!sec.title.contains("podcast", ignoreCase = true) &&
+                            sec.items.none { item -> item is SongItem && item.isPodcastEpisode })
+                }
+                ?.forEachIndexed { index, it ->
                 item(key = "home_title:$index", contentType = HOME_TITLE) {
                     NavigationTitle(
                         title = it.title,
@@ -1511,8 +1533,78 @@ fun HomeScreen(
                     }
                 }
             }
+            } // end if (homeFeedMode != HomeFeedMode.PODCASTS)
 
-            if (isLoading) {
+            if (homeFeedMode == HomeFeedMode.PODCASTS || homeFeedMode == HomeFeedMode.ALL) {
+                if (homeFeedMode == HomeFeedMode.PODCASTS && recentPodcasts.isNotEmpty()) {
+                    item(key = "recent_podcasts_title", contentType = HOME_TITLE) {
+                        NavigationTitle(
+                            title = stringResource(R.string.recent_podcasts),
+                            modifier = Modifier.animateItem()
+                        )
+                    }
+                    item(key = "recent_podcasts_row", contentType = HOME_ROW) {
+                        LazyRow(
+                            contentPadding = WindowInsets.systemBars
+                                .only(WindowInsetsSides.Horizontal)
+                                .asPaddingValues(),
+                            modifier = Modifier.animateItem()
+                        ) {
+                            items(recentPodcasts, key = { "rp:${it.id}" }) { song ->
+                                localGridItem(song, stringResource(R.string.recent_podcasts))
+                            }
+                        }
+                    }
+                }
+
+                podcastShelves.forEachIndexed { pIndex, section ->
+                    item(key = "podcast_title:$pIndex", contentType = HOME_TITLE) {
+                        NavigationTitle(
+                            title = section.title,
+                            label = section.label,
+                            modifier = Modifier.animateItem()
+                        )
+                    }
+                    item(key = "podcast_row:$pIndex", contentType = HOME_ROW) {
+                        LazyRow(
+                            contentPadding = WindowInsets.systemBars
+                                .only(WindowInsetsSides.Horizontal)
+                                .asPaddingValues(),
+                            modifier = Modifier.animateItem()
+                        ) {
+                            itemsIndexed(
+                                section.items,
+                                key = { i, item -> "pod:$pIndex:$i:${item.id}" },
+                                contentType = { _, item -> ytKind(item) }
+                            ) { _, item ->
+                                ytGridItem(item)
+                            }
+                        }
+                    }
+                }
+
+                if (homeFeedMode == HomeFeedMode.PODCASTS && podcastLoading && podcastShelves.isEmpty()) {
+                    item(key = "podcast_loading", contentType = HOME_SHIMMER) {
+                        ShimmerHost(
+                            modifier = Modifier.animateItem()
+                        ) {
+                            TextPlaceholder(
+                                height = 36.dp,
+                                modifier = Modifier
+                                    .padding(12.dp)
+                                    .width(220.dp),
+                            )
+                            LazyRow {
+                                items(4) {
+                                    GridItemPlaceHolder()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (isLoading && homeFeedMode != HomeFeedMode.PODCASTS) {
                 item(key = "loading", contentType = HOME_SHIMMER) {
                     ShimmerHost(
                         modifier = Modifier.animateItem()

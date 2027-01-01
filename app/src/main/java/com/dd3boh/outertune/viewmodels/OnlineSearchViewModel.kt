@@ -21,6 +21,8 @@ import com.dd3boh.outertune.utils.reportException
 import com.dd3boh.outertune.utils.ContentLocale
 import com.dd3boh.outertune.utils.PageMemory
 import com.zionhuang.innertube.YouTube
+import com.zionhuang.innertube.models.ArtistItem
+import com.zionhuang.innertube.pages.SearchSummary
 import com.zionhuang.innertube.pages.SearchSummaryPage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -130,13 +132,14 @@ class OnlineSearchViewModel @Inject constructor(
                     YouTubeTrouble.failed(it)
                 }
         } else {
+            val effectiveFilter = filterContent(filter)
             YouTube.search(query, filter)
                 .onSuccess { result ->
                     YouTubeTrouble.answered(asAccount = YouTube.useLoginForBrowse)
                     forgetKept()
                     val sent = ItemsPage(result.items.distinctBy { it.id }, result.continuation)
                     pagesAsSent[filter.value] = sent
-                    itemsAll[filter.value] = sent.copy(items = ContentFilter.current.apply(sent.items))
+                    itemsAll[filter.value] = sent.copy(items = effectiveFilter.apply(sent.items))
                     showItems(filter.value)
                 }
                 .onFailure {
@@ -163,10 +166,20 @@ class OnlineSearchViewModel @Inject constructor(
      * What is shown again from what was sent, after a block or an unblock: through the switches,
      * then the AI filter, as a page that has just arrived.
      */
+    private fun filterContent(filter: YouTube.SearchFilter?): ContentFilter =
+        if (YouTube.SearchFilter.isWebFilter(filter) || filter == YouTube.SearchFilter.FILTER_VIDEO) {
+            ContentFilter.current.copy(videoSongs = false)
+        } else {
+            ContentFilter.current
+        }
+
     private fun refilter() {
         val hidden = ContentFilter.current
         summaryAsSent?.let { summaryAll = hidden.search(it) }
-        for ((key, page) in pagesAsSent) itemsAll[key] = page.copy(items = hidden.apply(page.items))
+        for ((key, page) in pagesAsSent) {
+            val f = filterContent(SearchFilters.ofValue(key))
+            itemsAll[key] = page.copy(items = f.apply(page.items))
+        }
         showAll()
     }
 
@@ -189,6 +202,21 @@ class OnlineSearchViewModel @Inject constructor(
                         summaryAll = ContentFilter.current.search(it)
                         showSummary()
                         if (Unreleased.PAGES_KEPT) PageMemory.searches.put(keyOf(SUMMARY), it)
+                        if (it.summaries.none { s -> s.items.any { item -> item is ArtistItem } }) {
+                            viewModelScope.launch {
+                                val webChannels = YouTube.searchWeb(query, params = "EgIQAg==").getOrNull()
+                                    ?.items?.filterIsInstance<ArtistItem>()?.take(2).orEmpty()
+                                if (webChannels.isNotEmpty() && summaryAsSent != null) {
+                                    val base = summaryAsSent!!
+                                    val merged = base.copy(
+                                        summaries = base.summaries + SearchSummary(title = "YouTube Channels", items = webChannels)
+                                    )
+                                    summaryAsSent = merged
+                                    summaryAll = ContentFilter.current.search(merged)
+                                    showSummary()
+                                }
+                            }
+                        }
                     }
                     .onFailure {
                         reportException(it)
@@ -202,10 +230,11 @@ class OnlineSearchViewModel @Inject constructor(
                     }
             }
         } else {
+            val effectiveFilter = filterContent(filter)
             if (Unreleased.PAGES_KEPT && viewStateMap[filter.value] == null) PageMemory.searchItems.get(keyOf(filter.value))?.let { sent ->
                 itemsKept += filter.value
                 pagesAsSent[filter.value] = sent
-                itemsAll[filter.value] = sent.copy(items = ContentFilter.current.apply(sent.items))
+                itemsAll[filter.value] = sent.copy(items = effectiveFilter.apply(sent.items))
                 showItems(filter.value)
             }
             if (viewStateMap[filter.value] == null || filter.value in itemsKept) {
@@ -216,7 +245,7 @@ class OnlineSearchViewModel @Inject constructor(
                         itemsKept -= filter.value
                         val sent = ItemsPage(result.items.distinctBy { it.id }, result.continuation)
                         pagesAsSent[filter.value] = sent
-                        itemsAll[filter.value] = sent.copy(items = ContentFilter.current.apply(sent.items))
+                        itemsAll[filter.value] = sent.copy(items = effectiveFilter.apply(sent.items))
                         showItems(filter.value)
                         if (Unreleased.PAGES_KEPT) PageMemory.searchItems.put(keyOf(filter.value), sent)
                     }
@@ -276,11 +305,12 @@ class OnlineSearchViewModel @Inject constructor(
             val viewState = itemsAll[filter] ?: return@launch
             val continuation = viewState.continuation
             if (continuation != null) {
+                val effectiveFilter = filterContent(this@OnlineSearchViewModel.filter.value)
                 val searchResult = YouTube.searchContinuation(continuation).getOrNull() ?: return@launch
                 pagesAsSent[filter]?.let { sent ->
                     pagesAsSent[filter] = ItemsPage((sent.items + searchResult.items).distinctBy { it.id }, searchResult.continuation)
                 }
-                itemsAll[filter] = ItemsPage((viewState.items + ContentFilter.current.apply(searchResult.items)).distinctBy { it.id }, searchResult.continuation)
+                itemsAll[filter] = ItemsPage((viewState.items + effectiveFilter.apply(searchResult.items)).distinctBy { it.id }, searchResult.continuation)
                 showItems(filter)
             }
         }

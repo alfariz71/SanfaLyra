@@ -181,6 +181,31 @@ class App : Application(), SingletonImageLoader.Factory {
         AddressBook.load(this)
         // Initialize SanfaLyra Social (anonymous session, realtime presence & chat listeners).
         SocialRepository.start(this)
+        registerActivityLifecycleCallbacks(
+            object : ActivityLifecycleCallbacks {
+                private var startedCount = 0
+
+                override fun onActivityStarted(activity: android.app.Activity) {
+                    if (startedCount == 0) {
+                        SocialRepository.onAppForegroundChanged(true)
+                    }
+                    startedCount++
+                }
+
+                override fun onActivityStopped(activity: android.app.Activity) {
+                    startedCount = (startedCount - 1).coerceAtLeast(0)
+                    if (startedCount == 0) {
+                        SocialRepository.onAppForegroundChanged(false)
+                    }
+                }
+
+                override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {}
+                override fun onActivityResumed(activity: android.app.Activity) {}
+                override fun onActivityPaused(activity: android.app.Activity) {}
+                override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) {}
+                override fun onActivityDestroyed(activity: android.app.Activity) {}
+            }
+        )
         // Before anything reads Battery use: the phone's battery saver can turn Saver on (PhoneBatterySaver).
         PhoneBatterySaver.start(this)
         // Plays still waiting for ListenBrainz go once there is a connection: a look for the file, off the main thread.

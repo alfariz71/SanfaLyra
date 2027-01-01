@@ -75,8 +75,8 @@ internal object RecapInk {
     val NightPill = Color(0xFF2A2433)
 }
 
-/** InterTune's mark: the play button on its red disc, as the launcher icon has it. */
-val RecapRed = Color(0xFFED5564)
+/** SanfaLyra's dark Liquid Glass slate mark behind light icons. */
+val RecapRed = Color(0xFF1E2330)
 
 /**
  * A slide's colours: its paper, the words on it, the quieter words, an accent and the words on
@@ -101,13 +101,25 @@ internal val COUNTDOWN_COLOURS = listOf(
     CountdownColours(RecapInk.Tomato, listOf(RecapInk.Lemon, RecapInk.Cream), RecapInk.Plum, RecapInk.Sky, RecapInk.Plum),
 )
 
-/** The start screen's paper: the app's own red. */
-internal val START_PAPER = SlidePaper(RecapInk.Red, RecapInk.Ink, RecapInk.Ink, RecapInk.Cream)
+/** The start screen's paper: SanfaLyra Liquid Glass obsidian dark. */
+internal val START_PAPER = SlidePaper(
+    paper = Color(0xFF0E1015),
+    ink = Color(0xFFF3F5FA),
+    accent = Color(0xFFE4E7EE),
+    onAccent = Color(0xFF0D0F14),
+    rims = listOf(Color(0xFF1D222F), Color(0xFF282E3E)),
+)
 
 /** Each slide's colour pair: one loud paper each, the thank-you page in the app's red. */
 internal fun paperOf(kind: SlideKind, step: Int = 0): SlidePaper = with(RecapInk) {
     when (kind) {
-        SlideKind.SINCE -> SlidePaper(Blue, Cream, Lemon, Ink, listOf(Lemon, Pink))
+        SlideKind.SINCE -> SlidePaper(
+            Color(0xFF131620),
+            Color(0xFFF3F5FA),
+            Color(0xFFE4E7EE),
+            Color(0xFF0D0F14),
+            listOf(Color(0xFF1D222F), Color(0xFF282E3E)),
+        )
         // Lilac, not the mock's pink: the minutes' pink comes right after it.
         SlideKind.NOTE_READ -> SlidePaper(Lilac, Ink, Ink, Cream, listOf(Lemon, Blue))
         SlideKind.MINUTES -> SlidePaper(Pink, Ink, Lemon, Ink, listOf(Lemon, Violet))
@@ -118,7 +130,7 @@ internal fun paperOf(kind: SlideKind, step: Int = 0): SlidePaper = with(RecapInk
         SlideKind.STREAK -> SlidePaper(Mint, Ink, Violet, Cream)
         SlideKind.WEEK -> SlidePaper(Tomato, Ink, Lemon, Ink, listOf(Lemon, Plum))
         SlideKind.ARTISTS -> SlidePaper(Plum, Cream, Lemon, Ink, listOf(Pink, Lemon))
-        SlideKind.ONLY_HERE -> SlidePaper(Red, Ink, Cream, Ink, listOf(Cream, Lemon))
+        SlideKind.ONLY_HERE -> SlidePaper(Color(0xFF11141D), Color(0xFFF3F5FA), Color(0xFFE4E7EE), Color(0xFF0D0F14), listOf(Color(0xFF252B3B), Color(0xFF394156)))
         // Lilac, not the mock's mint: it can come right after the streak's mint when there is no artists slide.
         SlideKind.WHERE_FROM -> SlidePaper(Lilac, Ink, Plum, Cream, listOf(Lemon, Plum))
         SlideKind.SKIPPED -> SlidePaper(Lemon, Ink, Plum, Cream, listOf(Tomato, Sky))
@@ -127,7 +139,7 @@ internal fun paperOf(kind: SlideKind, step: Int = 0): SlidePaper = with(RecapInk
         SlideKind.NUMBER_ONE -> SlidePaper(Ink, Cream, Lemon, Ink, listOf(Lemon, Pink))
         SlideKind.CARD -> SlidePaper(Cream, Ink, Ink, Cream, listOf(Blue, Lemon))
         SlideKind.NOTE_WRITE -> SlidePaper(Lemon, Ink, Plum, Cream, listOf(Plum, Sky))
-        SlideKind.THANKS -> SlidePaper(Red, Ink, Ink, Cream, listOf(Pink, Lemon))
+        SlideKind.THANKS -> SlidePaper(Color(0xFF0E1015), Color(0xFFF3F5FA), Color(0xFFE4E7EE), Color(0xFF0D0F14), listOf(Color(0xFF1D222F), Color(0xFF30374A)))
     }
 }
 

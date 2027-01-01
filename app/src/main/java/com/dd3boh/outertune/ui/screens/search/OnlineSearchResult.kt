@@ -67,10 +67,13 @@ import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.viewmodels.OnlineSearchViewModel
 import com.dd3boh.outertune.ui.component.FailedNote
 import com.dd3boh.outertune.ui.component.RetryWhenSignInChanges
+import com.dd3boh.outertune.playback.queues.WebVideoQueue
+import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_ALBUM
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_ARTIST
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_COMMUNITY_PLAYLIST
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_FEATURED_PLAYLIST
+import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_PODCAST
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_SONG
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_VIDEO
 import com.zionhuang.innertube.models.AlbumItem
@@ -183,13 +186,12 @@ fun OnlineSearchResult(
                                         if (item.id == mediaMetadata?.id) {
                                             playerConnection.togglePlayPause()
                                         } else {
-                                            // Radio, not the rest of the search. Tapping a result used to queue every other song the
-                                            // search happened to return, so looking up one track left you playing
-                                            // unrelated songs that merely matched the same words. This is what the
-                                            // browse screen, Quick picks and the long-press "Start radio" already do.
+                                            val isWebMedia = WebVideoQueue.isPodcastOrWebVideo(item) ||
+                                                YouTube.SearchFilter.isWebFilter(searchFilter)
                                             playerConnection.playQueue(
-                                                YouTubeQueue.radio(item.toMediaMetadata()),
-                                                isRadio = true,
+                                                if (isWebMedia) WebVideoQueue(item.toMediaMetadata())
+                                                else YouTubeQueue.radio(item.toMediaMetadata()),
+                                                isRadio = !isWebMedia,
                                                 replace = true,
                                                 origin = PlayOrigin.SEARCH,
                                             )
@@ -339,6 +341,7 @@ fun OnlineSearchResult(
             null to stringResource(R.string.filter_all),
             FILTER_SONG to stringResource(R.string.filter_songs),
             FILTER_VIDEO to stringResource(R.string.filter_videos),
+            FILTER_PODCAST to stringResource(R.string.filter_podcasts),
             FILTER_ALBUM to stringResource(R.string.filter_albums),
             FILTER_ARTIST to stringResource(R.string.filter_artists),
             FILTER_COMMUNITY_PLAYLIST to stringResource(R.string.filter_community_playlists),

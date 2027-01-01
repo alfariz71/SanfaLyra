@@ -73,6 +73,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -192,6 +193,14 @@ fun SocialProfileDetailSheet(
     var uploadingAvatar by remember { mutableStateOf(false) }
     var playedQueueSong by remember { mutableStateOf(false) }
     var replayTrigger by remember(profile.id) { mutableIntStateOf(0) }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(profile.id) {
+        while (isActive) {
+            delay(30_000L)
+            nowMs = System.currentTimeMillis()
+        }
+    }
 
     val avatarPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -465,7 +474,7 @@ fun SocialProfileDetailSheet(
                                     },
                                 )
                             }
-                            if (!isMe && profile.inRoom && onRequestRoomJoin != null) {
+                            if (!isMe && profile.effectiveInRoom(nowMs) && onRequestRoomJoin != null) {
                                 val waiting = roomKnockStatus == "pending"
                                 CleanTintedPill(
                                     text = stringResource(
@@ -550,9 +559,7 @@ fun SocialProfileDetailSheet(
 
                 // Subtle live-track bar only if currently listening to a different song than #1
                 val showLiveOtherTrack = !isMe &&
-                    profile.status != "offline" &&
-                    !profile.currentSongId.isNullOrBlank() &&
-                    !profile.currentSongTitle.isNullOrBlank() &&
+                    profile.effectiveShowTrack(nowMs) &&
                     profile.currentSongId != topSong?.id
                 if (showLiveOtherTrack && stageSongs) {
                     Row(
@@ -639,7 +646,7 @@ fun SocialProfileDetailSheet(
                             discOut = stageDisc,
                             song = topSong,
                             accentColor = adaptiveAccent,
-                            isSpinning = (previewPlaying && !previewMuted) || (profile.isPlaying && !previewMuted),
+                            isSpinning = (previewPlaying && !previewMuted) || ((if (isMe) profile.isPlaying else profile.effectiveIsPlaying(nowMs)) && !previewMuted),
                             isPreviewPlaying = previewPlaying && !previewMuted,
                             hasPreview = preview != null,
                             onTogglePreview = { preview?.togglePlayPause() },

@@ -47,6 +47,12 @@ class SupabaseRealtimeManager(private val client: SupabaseClient) {
     private var activeRoomTag: String? = null
     private var activeRoomPretty: String? = null
 
+    @Volatile
+    var onSocialJoined: (() -> Unit)? = null
+
+    val isConnected: Boolean
+        get() = connected
+
     data class DbChange<T>(val type: String, val record: T?, val oldRecord: JsonObject?)
 
     private val _profileChanges = MutableSharedFlow<DbChange<SocialProfile>>(extraBufferCapacity = 64)
@@ -83,6 +89,14 @@ class SupabaseRealtimeManager(private val client: SupabaseClient) {
         socket?.close(1000, "Stopped")
         socket = null
         connected = false
+    }
+
+    fun ensureConnected() {
+        if (!started) {
+            start()
+        } else if (!connected) {
+            connect()
+        }
     }
 
     fun joinRoom(roomTag: String, roomPretty: String) {
@@ -284,6 +298,13 @@ class SupabaseRealtimeManager(private val client: SupabaseClient) {
         val payload = root["payload"] as? JsonObject ?: return
 
         when (event) {
+            "phx_reply" -> {
+                if (topic == SOCIAL_TOPIC &&
+                    payload["status"]?.jsonPrimitive?.contentOrNull == "ok"
+                ) {
+                    onSocialJoined?.invoke()
+                }
+            }
             "postgres_changes" -> handlePostgresChange(payload)
             "broadcast" -> handleBroadcast(topic, payload)
         }

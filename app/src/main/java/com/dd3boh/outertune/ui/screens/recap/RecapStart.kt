@@ -133,7 +133,7 @@ internal fun RecapStart(s: SlideScope, onOpen: () -> Unit, onClose: () -> Unit, 
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End))
                 .padding(top = 10.dp, end = 8.dp)
                 .enter(s, Entrance.FADE, 3f),
-            tint = RecapInk.Ink,
+            tint = s.paper.ink,
         )
     }
 }
@@ -171,7 +171,7 @@ private fun Brand(s: SlideScope, modifier: Modifier) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.enter(s, Entrance.UP, 0.3f)) {
         RecapMark(34.dp, Modifier.shadow(6.dp, RoundedCornerShape(50), ambientColor = RecapInk.Shade, spotColor = RecapInk.Shade))
         Spacer(Modifier.width(10.dp))
-        Text(stringResource(R.string.recap_name), style = RecapType.tag.copy(fontSize = 25.sp), color = RecapInk.Ink)
+        Text(stringResource(R.string.recap_name), style = RecapType.tag.copy(fontSize = 25.sp), color = s.paper.ink)
     }
 }
 
@@ -183,9 +183,9 @@ private fun Year(s: SlideScope, size: androidx.compose.ui.unit.TextUnit, modifie
         style = RecapType.giant.copy(
             fontSize = size,
             textAlign = TextAlign.Center,
-            shadow = Shadow(RecapInk.Ink, Offset(with(density) { 4.dp.toPx() }, with(density) { 5.dp.toPx() }), 0f),
+            shadow = Shadow(androidx.compose.ui.graphics.Color(0xFF050609), Offset(with(density) { 4.dp.toPx() }, with(density) { 5.dp.toPx() }), 0f),
         ),
-        color = RecapInk.Cream,
+        color = androidx.compose.ui.graphics.Color(0xFFF4F6FB),
         maxLines = 1,
         softWrap = false,
         modifier = modifier.anchor(s, Spot.YEAR).enter(s, Entrance.SLAP, 1.2f, -4f),
@@ -200,7 +200,7 @@ private fun Since(s: SlideScope, modifier: Modifier) {
         else stringResource(R.string.recap_start_year, recap.year.toString()),
         // Lines of about the same length, as the design's text-wrap: balance.
         style = TextStyle(lineBreak = LineBreak.Heading),
-        fontSize = 17.sp, lineHeight = 23.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, color = RecapInk.Ink, textAlign = TextAlign.Center,
+        fontSize = 17.sp, lineHeight = 23.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, color = s.paper.ink2, textAlign = TextAlign.Center,
         modifier = modifier.widthIn(max = 334.dp).enter(s, Entrance.UP, 2f),
     )
 }
@@ -211,12 +211,12 @@ private fun OpenRow(s: SlideScope, onOpen: () -> Unit, onNotes: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Open(s, onOpen, Modifier)
         Text(
-            stringResource(R.string.recap_notes_title), style = RecapType.tag.copy(fontSize = 16.sp), color = RecapInk.Ink, maxLines = 1,
+            stringResource(R.string.recap_notes_title), style = RecapType.tag.copy(fontSize = 16.sp), color = s.paper.ink, maxLines = 1,
             modifier = Modifier
                 .enter(s, Entrance.POP, 2.8f)
                 .clip(RoundedCornerShape(24.dp))
-                .background(RecapInk.Cream.copy(alpha = 0.3f))
-                .border(2.dp, RecapInk.Ink, RoundedCornerShape(24.dp))
+                .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f))
+                .border(1.5.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.34f), RoundedCornerShape(24.dp))
                 .clickable(onClick = onNotes)
                 .height(48.dp)
                 .padding(horizontal = 16.dp)
@@ -228,12 +228,12 @@ private fun OpenRow(s: SlideScope, onOpen: () -> Unit, onNotes: () -> Unit) {
 @Composable
 private fun Open(s: SlideScope, onOpen: () -> Unit, modifier: Modifier) {
     Text(
-        stringResource(R.string.recap_open), style = RecapType.tag.copy(fontSize = 21.sp, letterSpacing = 0.01.em), color = RecapInk.Cream, textAlign = TextAlign.Center,
+        stringResource(R.string.recap_open), style = RecapType.tag.copy(fontSize = 21.sp, letterSpacing = 0.01.em), color = s.paper.onAccent, textAlign = TextAlign.Center,
         modifier = modifier
             .enter(s, Entrance.POP, 2.5f)
-            .shadow(10.dp, RoundedCornerShape(28.dp), ambientColor = RecapInk.Shade, spotColor = RecapInk.Shade)
+            .shadow(10.dp, RoundedCornerShape(28.dp), ambientColor = androidx.compose.ui.graphics.Color.Black, spotColor = androidx.compose.ui.graphics.Color.Black)
             .clip(RoundedCornerShape(28.dp))
-            .background(RecapInk.Ink)
+            .background(s.paper.accent)
             .clickable(onClick = onOpen)
             .height(56.dp)
             .widthIn(min = 192.dp)

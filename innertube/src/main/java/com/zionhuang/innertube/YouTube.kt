@@ -39,8 +39,10 @@ import com.zionhuang.innertube.pages.AlbumPage
 import com.zionhuang.innertube.pages.ArtistItemsContinuationPage
 import com.zionhuang.innertube.pages.ArtistItemsPage
 import com.zionhuang.innertube.pages.ArtistPage
+import com.zionhuang.innertube.pages.ArtistSection
 import com.zionhuang.innertube.pages.BrowseResult
 import com.zionhuang.innertube.pages.CommentsPageParser
+import com.zionhuang.innertube.pages.DescriptionPart
 import com.zionhuang.innertube.pages.ExplorePage
 import com.zionhuang.innertube.pages.HistoryPage
 import com.zionhuang.innertube.pages.HomePage
@@ -60,7 +62,12 @@ import com.zionhuang.innertube.pages.SearchSuggestionPage
 import com.zionhuang.innertube.pages.SearchSummary
 import com.zionhuang.innertube.pages.SearchSummaryPage
 import com.zionhuang.innertube.pages.WatchPlaylistPage
+import com.zionhuang.innertube.pages.WebYouTubeParser
 import com.zionhuang.innertube.utils.runCatchingCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import java.util.concurrent.ConcurrentHashMap
 import io.ktor.client.call.body
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.statement.bodyAsText
@@ -254,7 +261,46 @@ object YouTube {
      * [anonymous] makes the search as a visitor even when the app browses as the account
      * ([useLoginForBrowse]): the library import asks that way, see InnerTube.searchRequest.
      */
-    suspend fun search(query: String, filter: SearchFilter, anonymous: Boolean = false): Result<SearchResult> = runCatching {
+    suspend fun search(query: String, filter: SearchFilter, anonymous: Boolean = false): Result<SearchResult> = runCatchingCancellable {
+        when (filter) {
+            SearchFilter.FILTER_PODCAST -> return@runCatchingCancellable searchWebPodcasts(query).getOrThrow()
+            SearchFilter.FILTER_WEB_VIDEO -> return@runCatchingCancellable searchWeb(query, params = "EgIQAQ==").getOrThrow()
+            SearchFilter.FILTER_CHANNEL -> return@runCatchingCancellable searchWeb(query, params = "EgIQAg==").getOrThrow()
+            SearchFilter.FILTER_VIDEO -> {
+                val (musicRes, webRes) = coroutineScope {
+                    val m = async { runCatching { searchRemix(query, filter, anonymous) }.getOrNull() }
+                    val w = async { runCatching { searchWeb(query, params = "EgIQAQ==").getOrThrow() }.getOrNull() }
+                    m.await() to w.await()
+                }
+                val combined = (musicRes?.items.orEmpty() + webRes?.items.orEmpty()).distinctBy { it.id }
+                if (combined.isNotEmpty()) {
+                    return@runCatchingCancellable SearchResult(
+                        items = combined,
+                        continuation = webRes?.continuation ?: musicRes?.continuation,
+                    )
+                }
+            }
+            SearchFilter.FILTER_ARTIST -> {
+                val (musicRes, webRes) = coroutineScope {
+                    val m = async { runCatching { searchRemix(query, filter, anonymous) }.getOrNull() }
+                    val w = async { runCatching { searchWeb(query, params = "EgIQAg==").getOrThrow() }.getOrNull() }
+                    m.await() to w.await()
+                }
+                val channels = webRes?.items?.filterIsInstance<ArtistItem>()?.take(6).orEmpty()
+                val combined = (musicRes?.items.orEmpty() + channels).distinctBy { it.id }
+                if (combined.isNotEmpty()) {
+                    return@runCatchingCancellable SearchResult(
+                        items = combined,
+                        continuation = musicRes?.continuation ?: webRes?.continuation,
+                    )
+                }
+            }
+            else -> {}
+        }
+        searchRemix(query, filter, anonymous)
+    }
+
+    private suspend fun searchRemix(query: String, filter: SearchFilter, anonymous: Boolean = false): SearchResult {
         val response = innerTube.search(WEB_REMIX, query, filter.value, anonymous = anonymous).body<SearchResponse>()
         val sections = response.contents?.tabbedSearchResultsRenderer?.tabs?.firstOrNull()
             ?.tabRenderer?.content?.sectionListRenderer?.contents.orEmpty()
@@ -272,7 +318,7 @@ object YouTube {
         val rows = shelf?.contents
             ?: sections.lastOrNull { it.itemSectionRenderer != null }?.itemSectionRenderer?.contents
 
-        SearchResult(
+        return SearchResult(
             items = rows?.getItems()?.mapNotNull {
                 SearchPage.toYTItem(it)
             }.orEmpty(),
@@ -280,7 +326,14 @@ object YouTube {
         )
     }
 
-    suspend fun searchContinuation(continuation: String): Result<SearchResult> = runCatching {
+    suspend fun searchContinuation(continuation: String): Result<SearchResult> = runCatchingCancellable {
+        if (continuation.startsWith(WebYouTubeParser.WEB_PREFIX)) {
+            val token = continuation.removePrefix(WebYouTubeParser.WEB_PREFIX)
+            val root = commentsJson.parseToJsonElement(
+                innerTube.searchWeb(continuation = token).bodyAsText()
+            ).jsonObject
+            return@runCatchingCancellable WebYouTubeParser.parseSearchResponse(root)
+        }
         val response = innerTube.search(WEB_REMIX, continuation = continuation).body<SearchResponse>()
         SearchResult(
             items = response.continuationContents?.musicShelfContinuation?.contents
@@ -289,6 +342,62 @@ object YouTube {
                 }!!,
             continuation = response.continuationContents.musicShelfContinuation.continuations?.getContinuation()
         )
+    }
+
+    suspend fun searchWeb(query: String, params: String? = null, asPodcast: Boolean = false): Result<SearchResult> = runCatchingCancellable {
+        val root = commentsJson.parseToJsonElement(
+            innerTube.searchWeb(query = query, params = params).bodyAsText()
+        ).jsonObject
+        WebYouTubeParser.parseSearchResponse(root, asPodcast = asPodcast)
+    }
+
+    suspend fun searchWebPodcasts(query: String): Result<SearchResult> = runCatchingCancellable {
+        val clean = query.trim()
+        val podQuery = if (clean.contains("podcast", ignoreCase = true)) clean else "$clean podcast"
+        coroutineScope {
+            val chDeferred = async { runCatching { searchWeb(clean, params = "EgIQAg==").getOrThrow() }.getOrNull() }
+            val epDeferred = async { runCatching { searchWeb(podQuery, params = "EgIQAQ==", asPodcast = true).getOrThrow() }.getOrNull() }
+            val ch = chDeferred.await()
+            val ep = epDeferred.await()
+            val channels = ch?.items?.filterIsInstance<ArtistItem>()?.take(3).orEmpty()
+            val episodes = ep?.items.orEmpty()
+            SearchResult(
+                items = (channels + episodes).distinctBy { it.id },
+                continuation = ep?.continuation,
+            )
+        }
+    }
+
+    suspend fun webRelated(videoId: String, continuation: String? = null): Result<NextResult> = runCatchingCancellable {
+        val cleanCont = continuation?.removePrefix(WebYouTubeParser.WEB_PREFIX)
+        val root = commentsJson.parseToJsonElement(
+            innerTube.nextWeb(videoId = videoId, continuation = cleanCont).bodyAsText()
+        ).jsonObject
+        WebYouTubeParser.parseWatchNextRelated(root)
+            ?: throw IllegalStateException("No related videos found on YouTube Web for $videoId")
+    }
+
+    suspend fun homePodcastShelves(): Result<List<HomePage.Section>> = runCatchingCancellable {
+        val queries = listOf(
+            "Podcast Horor & Misteri Indonesia" to "Podcast Horor & Misteri",
+            "Podcast Indonesia Populer" to "Podcast Populer Indonesia",
+            "Podcast Komedi & Cerita Indonesia" to "Komedi & Talkshow",
+        )
+        coroutineScope {
+            queries.map { (q, heading) ->
+                async {
+                    val res = runCatching { searchWebPodcasts(q).getOrThrow() }.getOrNull() ?: return@async null
+                    if (res.items.isEmpty()) return@async null
+                    HomePage.Section(
+                        title = heading,
+                        label = "Podcasts",
+                        thumbnail = null,
+                        endpoint = null,
+                        items = res.items.take(15),
+                    )
+                }
+            }.awaitAll().filterNotNull()
+        }
     }
 
     suspend fun album(browseId: String, withSongs: Boolean = true): Result<AlbumPage> = runCatching {
@@ -386,8 +495,123 @@ object YouTube {
         songs
     }
 
-    suspend fun artist(browseId: String): Result<ArtistPage> = runCatching {
-        artistPage(browseId, innerTube.browse(WEB_REMIX, browseId).body<BrowseResponse>())
+    private val webChannelContMeta = ConcurrentHashMap<String, Triple<String, String, Boolean>>()
+
+    suspend fun artist(browseId: String): Result<ArtistPage> = runCatchingCancellable {
+        val remixResult = runCatching {
+            artistPage(browseId, innerTube.browse(WEB_REMIX, browseId).body<BrowseResponse>())
+        }
+        val remixPage = remixResult.getOrNull()
+        val hasMusicCatalog = remixPage != null && (
+            remixPage.artist.shuffleEndpoint != null ||
+                remixPage.artist.radioEndpoint != null ||
+                remixPage.sections.any { sec ->
+                    sec.items.any { it is AlbumItem || (it is SongItem && it.album != null) }
+                }
+            )
+        if (hasMusicCatalog) {
+            return@runCatchingCancellable remixPage!!
+        }
+        val webPage = if (browseId.startsWith("UC")) {
+            runCatching { webChannel(browseId).getOrThrow() }.getOrNull()
+        } else null
+        if (webPage != null && webPage.sections.isNotEmpty()) {
+            return@runCatchingCancellable webPage
+        }
+        remixPage ?: webPage ?: throw (remixResult.exceptionOrNull() ?: IllegalStateException("Channel not found: $browseId"))
+    }
+
+    suspend fun webChannel(channelId: String): Result<ArtistPage> = runCatchingCancellable {
+        val primaryRoot = commentsJson.parseToJsonElement(
+            innerTube.browseWeb(browseId = channelId, params = WebYouTubeParser.WEB_VIDEOS_PARAMS).bodyAsText()
+        ).jsonObject
+        val parsed = WebYouTubeParser.parseChannelPage(channelId, primaryRoot)
+        val sections = mutableListOf<ArtistSection>()
+
+        val selectedTab = parsed.tabs.firstOrNull { it.selected && it.items.isNotEmpty() }
+        if (selectedTab != null) {
+            selectedTab.continuation?.let { tok ->
+                webChannelContMeta[tok] = Triple(channelId, parsed.title, selectedTab.title.contains("podcast", ignoreCase = true))
+            }
+            sections += ArtistSection(
+                title = selectedTab.title.ifEmpty { "Videos" },
+                items = selectedTab.items,
+                moreEndpoint = BrowseEndpoint(
+                    browseId = "${WebYouTubeParser.WEB_CHANNEL_PREFIX}$channelId",
+                    params = selectedTab.params ?: WebYouTubeParser.WEB_VIDEOS_PARAMS,
+                ),
+            )
+        }
+
+        // Also fetch Podcast and Live tabs when present so podcast playlists / streams are accessible directly.
+        val extraTabs = parsed.tabs.filter { tab ->
+            !tab.selected &&
+                tab.params != null &&
+                (tab.title.contains("podcast", ignoreCase = true) ||
+                    tab.title.equals("Live", ignoreCase = true))
+        }.take(2)
+
+        coroutineScope {
+            extraTabs.map { tab ->
+                async {
+                    val tabRoot = runCatching {
+                        commentsJson.parseToJsonElement(
+                            innerTube.browseWeb(browseId = channelId, params = tab.params).bodyAsText()
+                        ).jsonObject
+                    }.getOrNull() ?: return@async null
+                    val tabParsed = WebYouTubeParser.parseChannelPage(channelId, tabRoot)
+                    val sel = tabParsed.tabs.firstOrNull { it.selected && it.items.isNotEmpty() } ?: return@async null
+                    sel.continuation?.let { tok ->
+                        webChannelContMeta[tok] = Triple(channelId, parsed.title, tab.title.contains("podcast", ignoreCase = true))
+                    }
+                    ArtistSection(
+                        title = tab.title,
+                        items = sel.items,
+                        moreEndpoint = BrowseEndpoint(
+                            browseId = "${WebYouTubeParser.WEB_CHANNEL_PREFIX}$channelId",
+                            params = tab.params,
+                        ),
+                    )
+                }
+            }.awaitAll().filterNotNull().forEach { sections += it }
+        }
+
+        // Fallback to default channel landing tab if Videos tab was empty.
+        if (sections.isEmpty()) {
+            val homeRoot = commentsJson.parseToJsonElement(
+                innerTube.browseWeb(browseId = channelId).bodyAsText()
+            ).jsonObject
+            val homeParsed = WebYouTubeParser.parseChannelPage(channelId, homeRoot)
+            val sel = homeParsed.tabs.firstOrNull { it.selected && it.items.isNotEmpty() }
+            if (sel != null) {
+                sel.continuation?.let { tok ->
+                    webChannelContMeta[tok] = Triple(channelId, homeParsed.title, false)
+                }
+                sections += ArtistSection(
+                    title = sel.title.ifEmpty { "Uploads" },
+                    items = sel.items,
+                    moreEndpoint = sel.params?.let {
+                        BrowseEndpoint(browseId = "${WebYouTubeParser.WEB_CHANNEL_PREFIX}$channelId", params = it)
+                    },
+                )
+            }
+        }
+
+        ArtistPage(
+            artist = ArtistItem(
+                id = channelId,
+                title = parsed.title,
+                thumbnail = parsed.thumbnail,
+                channelId = channelId,
+                playEndpoint = null,
+                shuffleEndpoint = null,
+                radioEndpoint = null,
+            ),
+            sections = sections,
+            descriptionParts = parsed.description?.takeIf { it.isNotBlank() }?.let { listOf(DescriptionPart(it)) }.orEmpty(),
+            subscriberCount = parsed.subscriberCount,
+            monthlyListeners = null,
+        )
     }
 
     /**
@@ -431,7 +655,25 @@ object YouTube {
         )
     }
 
-    suspend fun artistItems(endpoint: BrowseEndpoint): Result<ArtistItemsPage> = runCatching {
+    suspend fun artistItems(endpoint: BrowseEndpoint): Result<ArtistItemsPage> = runCatchingCancellable {
+        if (endpoint.browseId.startsWith(WebYouTubeParser.WEB_CHANNEL_PREFIX)) {
+            val channelId = endpoint.browseId.removePrefix(WebYouTubeParser.WEB_CHANNEL_PREFIX)
+            val root = commentsJson.parseToJsonElement(
+                innerTube.browseWeb(browseId = channelId, params = endpoint.params).bodyAsText()
+            ).jsonObject
+            val parsed = WebYouTubeParser.parseChannelPage(channelId, root)
+            val tab = parsed.tabs.firstOrNull { it.selected && it.items.isNotEmpty() }
+                ?: parsed.tabs.firstOrNull { it.items.isNotEmpty() }
+            val forcePodcast = tab?.title?.contains("podcast", ignoreCase = true) == true
+            tab?.continuation?.let { tok ->
+                webChannelContMeta[tok] = Triple(channelId, parsed.title, forcePodcast)
+            }
+            return@runCatchingCancellable ArtistItemsPage(
+                title = listOfNotNull(parsed.title.takeIf { it.isNotBlank() }, tab?.title?.takeIf { it.isNotBlank() }).joinToString(" · "),
+                items = tab?.items.orEmpty(),
+                continuation = tab?.continuation,
+            )
+        }
         val response = innerTube.browse(WEB_REMIX, endpoint.browseId, endpoint.params).body<BrowseResponse>()
         val gridRenderer = response.contents?.singleColumnBrowseResultsRenderer?.tabs?.firstOrNull()
             ?.tabRenderer?.content?.sectionListRenderer?.contents?.firstOrNull()
@@ -464,7 +706,25 @@ object YouTube {
         }
     }
 
-    suspend fun artistItemsContinuation(continuation: String): Result<ArtistItemsContinuationPage> = runCatching {
+    suspend fun artistItemsContinuation(continuation: String): Result<ArtistItemsContinuationPage> = runCatchingCancellable {
+        if (continuation.startsWith(WebYouTubeParser.WEB_PREFIX)) {
+            val rawToken = continuation.removePrefix(WebYouTubeParser.WEB_PREFIX)
+            val (channelId, channelName, forcePodcast) = webChannelContMeta[continuation]
+                ?: Triple("", "YouTube", false)
+            val root = commentsJson.parseToJsonElement(
+                innerTube.browseWeb(continuation = rawToken).bodyAsText()
+            ).jsonObject
+            val page = WebYouTubeParser.parseChannelItemsContinuation(
+                root = root,
+                channelName = channelName,
+                channelId = channelId,
+                forcePodcast = forcePodcast,
+            )
+            page.continuation?.let { nextTok ->
+                webChannelContMeta[nextTok] = Triple(channelId, channelName, forcePodcast)
+            }
+            return@runCatchingCancellable page
+        }
         val response = innerTube.browse(WEB_REMIX, continuation = continuation).body<BrowseResponse>()
 
         when {
@@ -1259,6 +1519,12 @@ object YouTube {
             val FILTER_ARTIST = SearchFilter("EgWKAQIgAWoKEAkQChAFEAMQBA%3D%3D")
             val FILTER_FEATURED_PLAYLIST = SearchFilter("EgeKAQQoADgBagwQDhAKEAMQBRAJEAQ%3D")
             val FILTER_COMMUNITY_PLAYLIST = SearchFilter("EgeKAQQoAEABagoQAxAEEAoQCRAF")
+            val FILTER_PODCAST = SearchFilter("sanfa_web_podcast")
+            val FILTER_WEB_VIDEO = SearchFilter("sanfa_web_video")
+            val FILTER_CHANNEL = SearchFilter("sanfa_web_channel")
+
+            fun isWebFilter(filter: SearchFilter?): Boolean =
+                filter == FILTER_PODCAST || filter == FILTER_WEB_VIDEO || filter == FILTER_CHANNEL
         }
     }
 

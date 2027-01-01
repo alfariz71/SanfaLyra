@@ -127,8 +127,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
-/** Behind the Recap while it loads: the start screen's own red paper. */
-internal val RecapNight = RecapInk.Red
+/** Behind the Recap while it loads: SanfaLyra dark obsidian paper. */
+internal val RecapNight = androidx.compose.ui.graphics.Color(0xFF0E1015)
 
 /**
  * The year as a story, full screen, in the calm shapes look (experiments/features/recap/v5-shapes-calm):

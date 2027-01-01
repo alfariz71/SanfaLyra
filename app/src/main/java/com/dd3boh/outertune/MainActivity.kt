@@ -812,6 +812,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         Log.i(MAIN_TAG, "onDestroy() called. isFinishing = $isFinishing")
+        if (isFinishing && !isChangingConfigurations) {
+            com.dd3boh.outertune.social.SocialRepository.markOfflineIfIdle()
+        }
         try {
             connectivityObserver.unregister()
         } catch (e: UninitializedPropertyAccessException) {

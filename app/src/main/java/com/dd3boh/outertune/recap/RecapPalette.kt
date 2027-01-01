@@ -32,11 +32,11 @@ data class RecapColours(val accent: Int, val ink: Int, val ink2: Int, val deep: 
 object RecapPalette {
     /** The app's own colours: the thank-you page's, and a slide's until its cover has been read. */
     val APP = RecapColours(
-        accent = 0xFFFFB3B5.toInt(),
-        ink = 0xFFF7EEEE.toInt(),
-        ink2 = 0xFFD7C1C1.toInt(),
-        deep = 0xFF1A1111.toInt(),
-        onAccent = 0xFF561D22.toInt(),
+        accent = 0xFFE4E7EE.toInt(),
+        ink = 0xFFF4F6FA.toInt(),
+        ink2 = 0xFF9EA5B5.toInt(),
+        deep = 0xFF0E1015.toInt(),
+        onAccent = 0xFF0D0F14.toInt(),
     )
 
     /** What a cover was found to be: grey, or a hue in degrees and how colourful it is (OKLCH chroma). */

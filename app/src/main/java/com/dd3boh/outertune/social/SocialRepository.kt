@@ -24,17 +24,37 @@ import com.dd3boh.outertune.utils.get
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import java.io.File
 
 object SocialRepository {
     private const val TAG = "SocialRepository"
+    private const val CACHE_FILE_NAME = "social_cache_v1.json"
+    private const val PRESENCE_HEARTBEAT_MS = 45_000L
+    private const val SYNC_TICK_MS = 4_000L
+    private const val MAX_NOTIFIED_IDS = 200
+
+    @Serializable
+    private data class SocialLocalCache(
+        val myId: String? = null,
+        val myProfile: SocialProfile? = null,
+        val friends: List<FriendEntry> = emptyList(),
+        val pendingIncoming: List<FriendEntry> = emptyList(),
+        val pendingOutgoing: List<FriendEntry> = emptyList(),
+    )
 
     private lateinit var appContext: Context
     private lateinit var client: SupabaseClient
@@ -42,8 +62,13 @@ object SocialRepository {
         private set
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val cacheMutex = Mutex()
+    private val notifiedMessageIds = LinkedHashSet<Long>()
     private var initialized = false
     private var presenceDebounceJob: Job? = null
+    private var heartbeatJob: Job? = null
+    private var fallbackSyncJob: Job? = null
+    private var syncPollCounter = 0
 
     private val _myProfile = MutableStateFlow<SocialProfile?>(null)
     val myProfile: StateFlow<SocialProfile?> = _myProfile.asStateFlow()
@@ -91,6 +116,11 @@ object SocialRepository {
     private val profilesById = mutableMapOf<String, SocialProfile>()
     private var friendshipsCache: List<FriendshipRow> = emptyList()
     @Volatile private var lastDatabaseRef: MusicDatabase? = null
+    @Volatile private var isAppForeground = false
+    @Volatile private var currentSongState: MediaMetadata? = null
+    @Volatile private var currentIsPlayingState = false
+    @Volatile private var currentRoomCodeState: String? = null
+    @Volatile private var isMarkedOffline = false
 
     fun start(context: Context) {
         if (initialized) return
@@ -98,12 +128,19 @@ object SocialRepository {
         appContext = context.applicationContext
         client = SupabaseClient(appContext)
         realtime = SupabaseRealtimeManager(client)
+        client.onTokenRefreshed = { token -> realtime.pushUpdatedToken(token) }
+        realtime.onSocialJoined = {
+            scope.launch { syncAfterRealtimeReconnect() }
+        }
+        SocialChatNotice.ensureChannels(appContext)
         SocialChatNotice.registerActionReceiver(appContext)
 
         scope.launch {
+            loadLocalCache()
             observeRealtime()
         }
         scope.launch {
+            loadLocalCache()
             bootstrapSessionAndProfile()
         }
     }
@@ -115,31 +152,98 @@ object SocialRepository {
         }
         realtime.start()
         refreshAll(sess.userId)
+        ensureBackgroundLoops()
+    }
+
+    private suspend fun loadLocalCache() {
+        cacheMutex.withLock {
+            if (profilesById.isNotEmpty() || _friends.value.isNotEmpty() || _myProfile.value != null) return
+            val file = File(appContext.filesDir, CACHE_FILE_NAME)
+            if (!file.exists()) return
+            val cached = runCatching {
+                client.json.decodeFromString<SocialLocalCache>(file.readText())
+            }.getOrNull() ?: return
+
+            cached.myProfile?.let { mine ->
+                _myProfile.value = mine
+                profilesById[mine.id] = mine
+            }
+            val rows = mutableListOf<FriendshipRow>()
+            (cached.friends + cached.pendingIncoming + cached.pendingOutgoing).forEach { entry ->
+                rows += entry.friendship
+                profilesById[entry.profile.id] = entry.profile
+                if (entry.unreadCount > 0) cachedUnreadBySender[entry.profile.id] = entry.unreadCount
+            }
+            friendshipsCache = rows.distinctBy { it.id }
+            _friends.value = cached.friends
+            _pendingIncoming.value = cached.pendingIncoming
+            _pendingOutgoing.value = cached.pendingOutgoing
+            val unread = cached.friends.sumOf { it.unreadCount }
+            _totalUnreadCount.value = unread
+            _totalBadgeCount.value = unread + cached.pendingIncoming.size
+        }
+    }
+
+    private suspend fun saveLocalCache(myId: String) {
+        cacheMutex.withLock {
+            val snapshot = SocialLocalCache(
+                myId = myId,
+                myProfile = _myProfile.value,
+                friends = _friends.value,
+                pendingIncoming = _pendingIncoming.value,
+                pendingOutgoing = _pendingOutgoing.value,
+            )
+            runCatching {
+                val tmp = File(appContext.filesDir, "$CACHE_FILE_NAME.tmp")
+                val target = File(appContext.filesDir, CACHE_FILE_NAME)
+                tmp.writeText(client.json.encodeToString(snapshot))
+                if (!tmp.renameTo(target)) {
+                    target.writeText(tmp.readText())
+                    tmp.delete()
+                }
+            }
+        }
+    }
+
+    private suspend fun clearLocalCache() {
+        cacheMutex.withLock {
+            runCatching { File(appContext.filesDir, CACHE_FILE_NAME).delete() }
+        }
     }
 
     suspend fun refreshAll(userIdOverride: String? = null) {
         if (!initialized) return
         val myId = userIdOverride ?: client.ensureSession().getOrNull()?.userId ?: return
-        val mine = client.fetchMyProfile().getOrNull()
-        if (mine != null) {
-            _myProfile.value = mine
-            profilesById[mine.id] = mine
-            persistProfileIdentity(mine)
-            _hasRecoveryPin.value = client.hasRecoveryPin().getOrDefault(_hasRecoveryPin.value)
-            scope.launch { client.bindDeviceHint() }
-        } else {
-            _myProfile.value = null
-            _hasRecoveryPin.value = false
+        val myProfileRes = client.fetchMyProfile()
+        val mine = myProfileRes.getOrNull()
+        if (myProfileRes.isSuccess) {
+            if (mine != null) {
+                _myProfile.value = mine
+                profilesById[mine.id] = mine
+                persistProfileIdentity(mine)
+                _hasRecoveryPin.value = client.hasRecoveryPin().getOrDefault(_hasRecoveryPin.value)
+                scope.launch { client.bindDeviceHint() }
+            } else {
+                _myProfile.value = null
+                _hasRecoveryPin.value = false
+                clearLocalCache()
+            }
         }
-        val rows = client.fetchFriendships().getOrNull() ?: emptyList()
-        friendshipsCache = rows
-        val otherIds = rows.map { it.otherUserId(myId) }
-        val profiles = client.fetchProfilesByIds(otherIds).getOrNull() ?: emptyList()
-        profiles.forEach { profilesById[it.id] = it }
-        cachedUnreadBySender = (client.fetchUnreadCounts().getOrNull() ?: emptyMap()).toMutableMap()
+
+        val rowsRes = client.fetchFriendships()
+        if (rowsRes.isSuccess) {
+            val rows = rowsRes.getOrDefault(emptyList())
+            friendshipsCache = rows
+            val otherIds = rows.map { it.otherUserId(myId) }
+            client.fetchProfilesByIds(otherIds).getOrNull()?.forEach { profilesById[it.id] = it }
+        }
+        client.fetchUnreadCounts().getOrNull()?.let { counts ->
+            cachedUnreadBySender = counts.toMutableMap()
+        }
         rebuildFriendLists(myId)
+        saveLocalCache(myId)
         refreshRoomJoinRequests(myId)
-        if (mine != null) {
+        if (_myProfile.value != null) {
             lastDatabaseRef?.let { db ->
                 scope.launch { syncHighlightsFromDatabase(db) }
             }
@@ -172,10 +276,16 @@ object SocialRepository {
                 }
             }
         }
+        val nowMs = System.currentTimeMillis()
         accepted.sortWith(
             compareByDescending<FriendEntry> { it.unreadCount > 0 }
-                .thenByDescending { it.profile.status == "listening" || it.profile.isPlaying || it.profile.inRoom }
-                .thenByDescending { it.profile.status == "online" }
+                .thenByDescending {
+                    val effStatus = it.profile.effectiveStatus(nowMs)
+                    effStatus == "listening" ||
+                        it.profile.effectiveIsPlaying(nowMs) ||
+                        it.profile.effectiveInRoom(nowMs)
+                }
+                .thenByDescending { it.profile.effectiveStatus(nowMs) != "offline" }
                 .thenBy { it.profile.displayName.lowercase() }
         )
         _friends.value = accepted
@@ -232,15 +342,20 @@ object SocialRepository {
                         _activeChatMessages.value = existing + msg
                     }
                     if (msg.receiverId == myId) {
+                        markMessageIdNotified(msg.id)
                         client.markConversationRead(otherId)
                     }
                 } else if (msg.receiverId == myId) {
-                    cachedUnreadBySender[msg.senderId] = (cachedUnreadBySender[msg.senderId] ?: 0) + 1
-                    rebuildFriendLists(myId)
-                    val senderName = resolveProfile(msg.senderId)?.displayName
-                        ?: profilesById[msg.senderId]?.username?.let { "@$it" }
-                        ?: "SanfaLyra"
-                    SocialChatNotice.showMessageNotification(appContext, senderName, msg.senderId, msg)
+                    val alreadyCounted = !markMessageIdNotified(msg.id)
+                    if (!alreadyCounted) {
+                        cachedUnreadBySender[msg.senderId] = (cachedUnreadBySender[msg.senderId] ?: 0) + 1
+                        rebuildFriendLists(myId)
+                        saveLocalCache(myId)
+                        val senderName = resolveProfile(msg.senderId)?.displayName
+                            ?: profilesById[msg.senderId]?.username?.let { "@$it" }
+                            ?: "SanfaLyra"
+                        SocialChatNotice.showMessageNotification(appContext, senderName, msg.senderId, msg)
+                    }
                 }
             }
         }
@@ -525,12 +640,37 @@ object SocialRepository {
         if (myId != null && (cachedUnreadBySender[friendId] ?: 0) > 0) {
             cachedUnreadBySender[friendId] = 0
             rebuildFriendLists(myId)
+            saveLocalCache(myId)
         }
         val history = client.fetchDirectMessages(friendId).getOrNull() ?: emptyList()
         if (_activeChatFriendId.value == friendId) {
             _activeChatMessages.value = history
         }
+        history.forEach { markMessageIdNotified(it.id) }
         client.markConversationRead(friendId)
+        realtime.ensureConnected()
+        ensureBackgroundLoops()
+    }
+
+    suspend fun syncActiveChatIfOpen() {
+        val friendId = _activeChatFriendId.value ?: return
+        val myId = client.currentUserId() ?: return
+        val history = client.fetchDirectMessages(friendId).getOrNull() ?: return
+        if (_activeChatFriendId.value != friendId) return
+        val current = _activeChatMessages.value
+        val changed = history.size != current.size ||
+            history.lastOrNull()?.id != current.lastOrNull()?.id ||
+            history.lastOrNull()?.readAt != current.lastOrNull()?.readAt ||
+            history.count { it.readAt != null } != current.count { it.readAt != null }
+        if (changed) {
+            _activeChatMessages.value = history
+        }
+        val hasUnreadIncoming = history.any { it.receiverId == myId && it.readAt == null }
+        if (hasUnreadIncoming) {
+            client.markConversationRead(friendId)
+            SocialChatNotice.cancelForFriend(appContext, friendId)
+        }
+        history.forEach { markMessageIdNotified(it.id) }
     }
 
     fun closeDirectChat(friendId: String) {
@@ -610,6 +750,55 @@ object SocialRepository {
         return res
     }
 
+    fun onAppForegroundChanged(inForeground: Boolean) {
+        isAppForeground = inForeground
+        if (!initialized) return
+        if (inForeground) {
+            isMarkedOffline = false
+            realtime.ensureConnected()
+            if (hasSocialAccount()) {
+                schedulePresenceUpdate(forceOffline = false, bypassSigCheck = true, debounceMs = 0L)
+            }
+            ensureBackgroundLoops()
+            scope.launch {
+                refreshAll()
+                syncActiveChatIfOpen()
+            }
+        } else {
+            ensureBackgroundLoops()
+        }
+    }
+
+    fun markOfflineNow() {
+        if (!initialized) return
+        isMarkedOffline = true
+        currentIsPlayingState = false
+        currentRoomCodeState = null
+        currentHostedRoomCode = null
+        lastSentSignature = null
+        presenceDebounceJob?.cancel()
+        heartbeatJob?.cancel()
+        fallbackSyncJob?.cancel()
+        if (!hasSocialAccount()) return
+        scope.launch(NonCancellable) {
+            client.updatePresence(
+                status = "offline",
+                songId = null,
+                songTitle = null,
+                songArtist = null,
+                songArtwork = null,
+                roomCode = null,
+                isPlaying = false,
+            )
+        }
+    }
+
+    fun markOfflineIfIdle() {
+        if (!currentIsPlayingState) {
+            markOfflineNow()
+        }
+    }
+
     fun onPlaybackStateChanged(
         song: MediaMetadata?,
         isPlaying: Boolean,
@@ -617,29 +806,49 @@ object SocialRepository {
         offline: Boolean = false,
     ) {
         if (!initialized) return
-        if (_myProfile.value == null && appContext.dataStore[SupabaseUsernameKey].isNullOrBlank()) return
-        val shareListening = appContext.dataStore[SocialShareListeningKey] != false
+        if (offline) {
+            markOfflineNow()
+            return
+        }
+        currentSongState = song
+        currentIsPlayingState = isPlaying
+        currentRoomCodeState = roomCode
+        isMarkedOffline = false
+        currentHostedRoomCode = roomCode
+        if (!hasSocialAccount()) return
+        schedulePresenceUpdate(forceOffline = false, bypassSigCheck = false, debounceMs = 400L)
+        ensureBackgroundLoops()
+    }
 
-        val effectiveSong = if (shareListening && !offline) song else null
+    private fun hasSocialAccount(): Boolean =
+        _myProfile.value != null || !appContext.dataStore[SupabaseUsernameKey].isNullOrBlank()
+
+    private fun schedulePresenceUpdate(
+        forceOffline: Boolean,
+        bypassSigCheck: Boolean,
+        debounceMs: Long,
+    ) {
+        val shareListening = appContext.dataStore[SocialShareListeningKey] != false
+        val effectiveSong = if (shareListening && !forceOffline) currentSongState else null
+        val isPlayingNow = currentIsPlayingState && !forceOffline && shareListening
         val status = when {
-            offline -> "offline"
-            isPlaying && effectiveSong != null -> "listening"
+            forceOffline -> "offline"
+            isPlayingNow && effectiveSong != null -> "listening"
             else -> "online"
         }
         val songId = effectiveSong?.id
         val title = effectiveSong?.title
         val artist = effectiveSong?.artists?.joinToString { it.name }
         val artwork = effectiveSong?.thumbnailUrl?.takeIf { it.startsWith("https://") }
-        val effectiveRoom = if (shareListening && !offline) roomCode else null
-        currentHostedRoomCode = if (!offline) roomCode else null
+        val effectiveRoom = if (shareListening && !forceOffline) currentRoomCodeState else null
 
-        val sig = "$status|$songId|$isPlaying|$effectiveRoom"
-        if (sig == lastSentSignature) return
+        val sig = "$status|$songId|$isPlayingNow|$effectiveRoom"
+        if (!bypassSigCheck && sig == lastSentSignature) return
         lastSentSignature = sig
 
         presenceDebounceJob?.cancel()
         presenceDebounceJob = scope.launch {
-            if (!offline) delay(400L)
+            if (debounceMs > 0L) delay(debounceMs)
             client.updatePresence(
                 status = status,
                 songId = songId,
@@ -647,8 +856,89 @@ object SocialRepository {
                 songArtist = artist,
                 songArtwork = artwork,
                 roomCode = effectiveRoom,
-                isPlaying = isPlaying && !offline && shareListening,
+                isPlaying = isPlayingNow,
             )
+        }
+    }
+
+    private fun ensureBackgroundLoops() {
+        if (!initialized || isMarkedOffline) return
+        if (heartbeatJob?.isActive != true) {
+            heartbeatJob = scope.launch {
+                while (isActive && !isMarkedOffline) {
+                    delay(PRESENCE_HEARTBEAT_MS)
+                    if (isMarkedOffline) break
+                    if ((isAppForeground || currentIsPlayingState || currentSongState != null) && hasSocialAccount()) {
+                        schedulePresenceUpdate(forceOffline = false, bypassSigCheck = true, debounceMs = 0L)
+                    }
+                }
+            }
+        }
+        if (fallbackSyncJob?.isActive != true) {
+            fallbackSyncJob = scope.launch {
+                while (isActive && !isMarkedOffline) {
+                    delay(SYNC_TICK_MS)
+                    if (isMarkedOffline) break
+                    if (_activeChatFriendId.value != null) {
+                        syncActiveChatIfOpen()
+                    }
+                    syncPollCounter = (syncPollCounter + 1) % 4
+                    if (syncPollCounter == 0 && (isAppForeground || currentIsPlayingState)) {
+                        if (isAppForeground) realtime.ensureConnected()
+                        pollMissedUnreadAndNotify()
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun syncAfterRealtimeReconnect() {
+        if (!initialized || isMarkedOffline) return
+        refreshAll()
+        syncActiveChatIfOpen()
+    }
+
+    private suspend fun pollMissedUnreadAndNotify() {
+        val myId = client.currentUserId() ?: return
+        val unreadMsgs = client.fetchUnreadMessages().getOrNull() ?: return
+        val openFriend = _activeChatFriendId.value
+        val bySender = mutableMapOf<String, Int>()
+        var hasNewNotification = false
+
+        unreadMsgs.forEach { msg ->
+            if (msg.senderId == openFriend) {
+                markMessageIdNotified(msg.id)
+                return@forEach
+            }
+            bySender[msg.senderId] = (bySender[msg.senderId] ?: 0) + 1
+            if (markMessageIdNotified(msg.id)) {
+                hasNewNotification = true
+                val senderName = resolveProfile(msg.senderId)?.displayName
+                    ?: profilesById[msg.senderId]?.username?.let { "@$it" }
+                    ?: "SanfaLyra"
+                SocialChatNotice.showMessageNotification(appContext, senderName, msg.senderId, msg)
+            }
+        }
+
+        if (bySender != cachedUnreadBySender || hasNewNotification) {
+            cachedUnreadBySender = bySender
+            rebuildFriendLists(myId)
+            saveLocalCache(myId)
+        }
+    }
+
+    private fun markMessageIdNotified(id: Long): Boolean {
+        if (id <= 0L) return true
+        synchronized(notifiedMessageIds) {
+            if (!notifiedMessageIds.add(id)) return false
+            while (notifiedMessageIds.size > MAX_NOTIFIED_IDS) {
+                val it = notifiedMessageIds.iterator()
+                if (it.hasNext()) {
+                    it.next()
+                    it.remove()
+                }
+            }
+            return true
         }
     }
 }

@@ -72,6 +72,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -106,6 +107,8 @@ import com.dd3boh.outertune.together.RoomCode
 import com.dd3boh.outertune.ui.dialog.TogetherInviteDialog
 import com.dd3boh.outertune.utils.Toaster
 import com.zionhuang.innertube.models.WatchEndpoint
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -141,6 +144,7 @@ fun DirectChatScreen(
     var showFriendProfile by rememberSaveable { mutableStateOf(false) }
     var joinRoomCode by remember { mutableStateOf<RoomCode?>(null) }
     var previewImageUrl by remember { mutableStateOf<String?>(null) }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val listState = rememberLazyListState()
 
     val photoPicker = rememberLauncherForActivityResult(
@@ -156,6 +160,13 @@ fun DirectChatScreen(
         onDispose {
             job.cancel()
             SocialRepository.closeDirectChat(friendId)
+        }
+    }
+
+    LaunchedEffect(friendId) {
+        while (isActive) {
+            delay(30_000L)
+            nowMs = System.currentTimeMillis()
         }
     }
 
@@ -361,6 +372,7 @@ fun DirectChatScreen(
     ) {
         ChatHeaderBar(
             friendProfile = friendProfile,
+            nowMs = nowMs,
             waitingJoin = outgoingRoomRequests[friendId]?.status == "pending",
             onBack = { navController.navigateUp() },
             onOpenProfile = { if (friendProfile != null) showFriendProfile = true },
@@ -485,15 +497,16 @@ fun DirectChatScreen(
 @Composable
 private fun ChatHeaderBar(
     friendProfile: SocialProfile?,
+    nowMs: Long,
     waitingJoin: Boolean,
     onBack: () -> Unit,
     onOpenProfile: () -> Unit,
     onRequestRoomJoin: () -> Unit,
 ) {
-    val showTrack = friendProfile != null &&
-        friendProfile.status != "offline" &&
-        !friendProfile.currentSongId.isNullOrBlank() &&
-        !friendProfile.currentSongTitle.isNullOrBlank()
+    val effStatus = friendProfile?.effectiveStatus(nowMs) ?: "offline"
+    val showTrack = friendProfile?.effectiveShowTrack(nowMs) == true
+    val isPlayingNow = friendProfile?.effectiveIsPlaying(nowMs) == true
+    val inRoomNow = friendProfile?.effectiveInRoom(nowMs) == true
 
     Surface(
         color = Color(0xFF0E1015).copy(alpha = 0.96f),
@@ -527,12 +540,12 @@ private fun ChatHeaderBar(
                     if (friendProfile != null) {
                         AvatarCircle(
                             name = friendProfile.displayName,
-                            status = friendProfile.status,
+                            status = if (inRoomNow) "listening" else effStatus,
                             avatarUrl = friendProfile.avatarUrl,
                             sizeDp = 38,
                             vinylArtworkUrl = if (showTrack) friendProfile.currentSongArtwork else null,
                             showVinyl = showTrack,
-                            spinning = showTrack && friendProfile.isPlaying,
+                            spinning = showTrack && isPlayingNow,
                         )
                     }
 
@@ -551,14 +564,14 @@ private fun ChatHeaderBar(
                                     friendProfile.currentSongTitle,
                                     friendProfile.currentSongArtist?.takeIf { it.isNotBlank() },
                                 ).joinToString(" · ")
-                                friendProfile.inRoom -> stringResource(R.string.social_in_listen_together)
-                                friendProfile.status != "offline" -> stringResource(R.string.social_status_active_now)
+                                inRoomNow -> stringResource(R.string.social_in_listen_together)
+                                effStatus != "offline" -> stringResource(R.string.social_status_active_now)
                                 else -> stringResource(R.string.social_status_offline)
                             }
                             Text(
                                 text = sub,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = if (friendProfile.status == "offline") 0.50f else 0.72f),
+                                color = Color.White.copy(alpha = if (effStatus == "offline") 0.50f else 0.72f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -566,7 +579,7 @@ private fun ChatHeaderBar(
                     }
                 }
 
-                if (friendProfile?.inRoom == true) {
+                if (inRoomNow) {
                     FilledTonalButton(
                         enabled = !waitingJoin,
                         onClick = onRequestRoomJoin,

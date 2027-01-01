@@ -8575,11 +8575,13 @@ class MusicService : MediaLibraryService(),
         meetMediaButtonStartBeforeStop()
         if (dataStore.get(StopMusicOnTaskClearKey, true) && !dataStore.get(KeepAliveKey, false)) {
             Log.i(TAG, "onTaskRemoved kill")
+            SocialRepository.markOfflineNow()
             pauseAllPlayersAndStopSelf()
             // Debug builds: a notification update at once, before media3's controller has heard of the pause (#345).
             if (FaultInjection.resumeFault(this)?.refreshOnStop == true) refreshNotificationAfterStop()
         } else {
             Log.i(TAG, "onTaskRemoved def")
+            SocialRepository.markOfflineIfIdle()
             super.onTaskRemoved(rootIntent)
         }
     }
