@@ -56,8 +56,8 @@ android {
         applicationId = "dev.sanfa.lyra"
         minSdk = 24
         targetSdk = 36
-        versionCode = 113
-        versionName = "0.5.0"
+        versionCode = 114
+        versionName = "0.5.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Obfuscated, not encrypted, and the difference matters. Anything the app can read, so

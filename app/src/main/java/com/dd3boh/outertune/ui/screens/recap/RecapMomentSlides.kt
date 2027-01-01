@@ -235,9 +235,9 @@ private fun SeasonMonths(s: SlideScope, south: Boolean, modifier: Modifier) {
             val alpha = if (s.still) t else 1f
             scale(if (s.still) 1f else t, if (s.still) 1f else t, mid) {
                 if (heard) {
-                    drawRoundRect(RecapInk.Ink, Offset(left - ring, -ring), Size(cell + 2 * ring, tall + 2 * ring), corner, alpha = alpha)
+                    drawRoundRect(c.ink.copy(alpha = 0.65f), Offset(left - ring, -ring), Size(cell + 2 * ring, tall + 2 * ring), corner, alpha = alpha)
                     drawRoundRect(colour, Offset(left, 0f), Size(cell, tall), corner, alpha = alpha)
-                } else drawRoundRect(RecapInk.Ink.copy(alpha = 0.13f), Offset(left, 0f), Size(cell, tall), corner, alpha = alpha)
+                } else drawRoundRect(c.ink.copy(alpha = 0.14f), Offset(left, 0f), Size(cell, tall), corner, alpha = alpha)
             }
             val label = measurer.measure(letter, style)
             drawText(label, topLeft = Offset(mid.x - label.size.width / 2f, tall + 4.dp.toPx()), alpha = t.coerceIn(0f, 1f))
@@ -431,7 +431,7 @@ private fun WeekChart(week: OnRepeat, s: SlideScope, modifier: Modifier) {
         val side = slot * 0.6f
         val tall = minOf(side, fits)
         val fade = RecapMotion.Ease.transform(((el - 2.2f * RecapMotion.STEP_MS) / RecapMotion.FADE_MS).coerceIn(0f, 1f))
-        drawLine(RecapInk.Ink, Offset(0f, floor + 1.dp.toPx()), Offset(size.width, floor + 1.dp.toPx()), 2.dp.toPx(), alpha = fade)
+        drawLine(c.ink.copy(alpha = 0.45f), Offset(0f, floor + 1.dp.toPx()), Offset(size.width, floor + 1.dp.toPx()), 2.dp.toPx(), alpha = fade)
         val small = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c.ink2)
         val bold = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c.ink)
         val ring = 1.5.dp.toPx()
@@ -439,7 +439,7 @@ private fun WeekChart(week: OnRepeat, s: SlideScope, modifier: Modifier) {
         for (i in days.indices) {
             val left = i * slot + (slot - side) / 2
             val busiest = days[i] == most
-            val fill = if (busiest) c.accent else RecapInk.Ink
+            val fill = if (busiest) c.accent else c.ink.copy(alpha = 0.72f)
             val top = if (squares) floor - days[i] * (tall + gap) + gap else floor - days[i] * room / most
             var grown = 0f
             for (j in 0 until days[i]) {
@@ -458,7 +458,7 @@ private fun WeekChart(week: OnRepeat, s: SlideScope, modifier: Modifier) {
                 val alpha = if (s.still) t else 1f
                 rotate(if (s.still) 0f else -30f * (1f - t), mid) {
                     scale(if (s.still) 1f else t, if (s.still) 1f else t, mid) {
-                        if (busiest) drawRoundRect(RecapInk.Ink, Offset(left - ring, y - ring), Size(side + 2 * ring, tall + 2 * ring), corner, alpha = alpha)
+                        if (busiest) drawRoundRect(Color.White.copy(alpha = 0.55f), Offset(left - ring, y - ring), Size(side + 2 * ring, tall + 2 * ring), corner, alpha = alpha)
                         drawRoundRect(fill, Offset(left, y), Size(side, tall), corner, alpha = alpha)
                     }
                 }
@@ -466,7 +466,7 @@ private fun WeekChart(week: OnRepeat, s: SlideScope, modifier: Modifier) {
             if (!squares && grown > 0f) {
                 val h = grown * room / most
                 val corner = CornerRadius(min(side / 2, 4.dp.toPx()))
-                if (busiest) drawRoundRect(RecapInk.Ink, Offset(left - ring, floor - h - ring), Size(side + 2 * ring, h + ring), corner)
+                if (busiest) drawRoundRect(Color.White.copy(alpha = 0.55f), Offset(left - ring, floor - h - ring), Size(side + 2 * ring, h + ring), corner)
                 drawRoundRect(fill, Offset(left, floor - h), Size(side, h), corner)
             }
             // The day's count over its column once its squares are in, and its weekday and date under it.
@@ -560,7 +560,7 @@ private fun YearLine(back: CameBack, s: SlideScope, modifier: Modifier) {
             val el = s.elapsed()
             val line = size.height - ticks.toPx() - dotsRoom.toPx() / 2
             val fade = RecapMotion.Ease.transform(((el - 2.2f * RecapMotion.STEP_MS) / RecapMotion.FADE_MS).coerceIn(0f, 1f))
-            drawLine(RecapInk.Ink.copy(alpha = 0.25f), Offset(0f, line), Offset(size.width, line), 2.dp.toPx(), alpha = fade)
+            drawLine(c.ink.copy(alpha = 0.28f), Offset(0f, line), Offset(size.width, line), 2.dp.toPx(), alpha = fade)
             // The months under it, as the minutes' chart has them.
             val style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c.ink2)
             var lastEnd = -1f
@@ -579,7 +579,7 @@ private fun YearLine(back: CameBack, s: SlideScope, modifier: Modifier) {
             if (g > 0f && gapAlpha > 0f) {
                 clipRect(left = x0, right = x0 + (x1 - x0) * g) {
                     drawLine(
-                        RecapInk.Ink, Offset(x0, line), Offset(x1, line), 2.5.dp.toPx(), alpha = 0.75f * gapAlpha,
+                        c.ink, Offset(x0, line), Offset(x1, line), 2.5.dp.toPx(), alpha = 0.75f * gapAlpha,
                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())),
                     )
                 }
@@ -593,12 +593,12 @@ private fun YearLine(back: CameBack, s: SlideScope, modifier: Modifier) {
                     if (t <= 0f) return@forEachIndexed
                     val radius = (2.4f + min(d.plays, 3) * 0.9f).dp.toPx() * (if (s.still) 1f else t)
                     val centre = Offset(share(d.day) * size.width, line)
-                    drawCircle(RecapInk.Ink.copy(alpha = 0.25f), radius, centre + Offset(0f, 1.5.dp.toPx()), alpha = if (s.still) t else 1f)
+                    drawCircle(Color.Black.copy(alpha = 0.35f), radius, centre + Offset(0f, 1.5.dp.toPx()), alpha = if (s.still) t else 1f)
                     drawCircle(colour, radius, centre, alpha = if (s.still) t else 1f)
-                    drawCircle(RecapInk.Ink, radius, centre, style = Stroke(1.dp.toPx()), alpha = if (s.still) t else 1f)
+                    drawCircle(c.ink.copy(alpha = 0.7f), radius, centre, style = Stroke(1.dp.toPx()), alpha = if (s.still) t else 1f)
                 }
             }
-            dots(before, BACK_BEFORE_FROM, RecapInk.Ink)
+            dots(before, BACK_BEFORE_FROM, c.ink.copy(alpha = 0.75f))
             dots(after, BACK_AFTER_FROM, c.accent)
         }
         // How long it was away, on a tag over the middle of the gap, never past the edges.

@@ -431,6 +431,7 @@ internal fun RecapStory(
         Papers(stage)
         YearBlurPaper(stage, moving = !paused)
         Shapes(stage)
+        LiquidGlassSheen()
         Grain()
         Confetti(stage)
         stage.leaving?.let { gone ->
@@ -511,6 +512,26 @@ private fun Papers(stage: RecapStage) {
  * stickers: one pass for the whole screen rather than one for each piece of paper, which a
  * mid-range phone feels at every frame.
  */
+@Composable
+private fun LiquidGlassSheen() {
+    Canvas(Modifier.fillMaxSize()) {
+        drawRect(
+            androidx.compose.ui.graphics.Brush.radialGradient(
+                listOf(Color(0x18FFFFFF), Color.Transparent),
+                center = Offset(size.width * 0.14f, size.height * 0.16f),
+                radius = size.maxDimension * 0.58f,
+            )
+        )
+        drawRect(
+            androidx.compose.ui.graphics.Brush.radialGradient(
+                listOf(Color(0x169BB0D4), Color.Transparent),
+                center = Offset(size.width * 0.88f, size.height * 0.84f),
+                radius = size.maxDimension * 0.62f,
+            )
+        )
+    }
+}
+
 @Composable
 private fun Grain() {
     val density = LocalDensity.current.density
@@ -721,8 +742,8 @@ private fun SongPill(song: RecapSongShown?, night: Boolean, still: Boolean, mute
             .height(RecapFit.BAR)
             .shadow(10.dp, shape, ambientColor = RecapInk.Shade, spotColor = RecapInk.Shade)
             .clip(shape)
-            .background(if (night) RecapInk.NightPill else RecapInk.Ink)
-            .border(1.5.dp, RecapInk.Cream.copy(alpha = if (night) 0.22f else 0.1f), shape)
+            .background(if (night) Color(0xFF1A1F2B).copy(alpha = 0.82f) else RecapInk.Ink)
+            .border(1.dp, Color.White.copy(alpha = if (night) 0.28f else 0.14f), shape)
             .animateContentSize(tween(RecapMotion.PILL_WIDTH_MS, easing = CubicBezierEasing(0.3f, 1.2f, 0.4f, 1f)))
             .padding(start = 8.dp, end = 4.dp),
     ) {

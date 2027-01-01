@@ -3382,9 +3382,9 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="recap_note_another">Write another</string>
     <string name="recap_note_full">That\'s your note for this year. Next year\'s Recap opens it for you.</string>
     <string name="recap_note_failed">Couldn\'t seal your note. The phone may be out of space: free some up and tap Seal it again.</string>
-    <string name="recap_thanks_title" translatable="false">Thank you</string>
-    <string name="recap_thanks_words" translatable="false">Thank you for using SanfaLyra this year. It\'s a small project I make in my free time, and I\'ve loved every bit of it (still do!). Thank you for reporting bugs, sharing ideas and translating, and a big thank you to everyone who donated. You\'re the reason it keeps going!</string>
-    <string name="recap_thanks_signature" translatable="false">Mel</string>
+    <string name="recap_thanks_title">Thank you</string>
+    <string name="recap_thanks_words">Thank you for being part of SanfaLyra\u2019s very first chapter. Every song you\u2019ve played and every shared music moment here means a lot, and I\u2019ll keep shaping this app to be a cleaner, comforting place for you.</string>
+    <string name="recap_thanks_signature" translatable="false">Sanfa</string>
     <string name="recap_see_you_first">See you next December. %1$s, your first song here, plays you out.</string>
     <string name="recap_see_you_year">See you next December. %1$s, your first song this year, plays you out.</string>
     <string name="recap_watch_again">Watch again</string>

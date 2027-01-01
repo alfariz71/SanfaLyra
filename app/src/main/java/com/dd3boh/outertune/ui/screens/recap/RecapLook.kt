@@ -95,10 +95,10 @@ internal class SlidePaper(val paper: Color, val ink: Color, val accent: Color, v
 internal class CountdownColours(val paper: Color, val blob: List<Color>, val star: Color, val bits: Color, val pill: Color)
 
 internal val COUNTDOWN_COLOURS = listOf(
-    CountdownColours(RecapInk.Sky, listOf(RecapInk.Tomato, RecapInk.Orange), RecapInk.Blue, RecapInk.Ink, RecapInk.Blue),
-    CountdownColours(RecapInk.Lemon, listOf(RecapInk.Sky, RecapInk.Pink), RecapInk.Blue, RecapInk.Violet, RecapInk.Blue),
-    CountdownColours(RecapInk.Lilac, listOf(RecapInk.Pink, RecapInk.Orange), RecapInk.Violet, RecapInk.Blue, RecapInk.Violet),
-    CountdownColours(RecapInk.Tomato, listOf(RecapInk.Lemon, RecapInk.Cream), RecapInk.Plum, RecapInk.Sky, RecapInk.Plum),
+    CountdownColours(Color(0xFF1F1915), listOf(Color(0xFF2F2620), Color(0xFF45382F)), Color(0xFFE6EAF2), Color(0xFFF3F5FA), Color(0xFF333B4D)),
+    CountdownColours(Color(0xFF121829), listOf(Color(0xFF1E2842), Color(0xFF2F3E64)), Color(0xFFD6E4FF), Color(0xFFF3F5FA), Color(0xFF2B354C)),
+    CountdownColours(Color(0xFF15192B), listOf(Color(0xFF252C48), Color(0xFF394369)), Color(0xFFE0E5F5), Color(0xFFF3F5FA), Color(0xFF2E364D)),
+    CountdownColours(Color(0xFF21161C), listOf(Color(0xFF34222C), Color(0xFF4A313F)), Color(0xFFF2DFE8), Color(0xFFF3F5FA), Color(0xFF3D2A35)),
 )
 
 /** The start screen's paper: SanfaLyra Liquid Glass obsidian dark. */
@@ -110,36 +110,37 @@ internal val START_PAPER = SlidePaper(
     rims = listOf(Color(0xFF1D222F), Color(0xFF282E3E)),
 )
 
-/** Each slide's colour pair: one loud paper each, the thank-you page in the app's red. */
-internal fun paperOf(kind: SlideKind, step: Int = 0): SlidePaper = with(RecapInk) {
-    when (kind) {
-        SlideKind.SINCE -> SlidePaper(
-            Color(0xFF131620),
-            Color(0xFFF3F5FA),
-            Color(0xFFE4E7EE),
-            Color(0xFF0D0F14),
-            listOf(Color(0xFF1D222F), Color(0xFF282E3E)),
-        )
-        // Lilac, not the mock's pink: the minutes' pink comes right after it.
-        SlideKind.NOTE_READ -> SlidePaper(Lilac, Ink, Ink, Cream, listOf(Lemon, Blue))
-        SlideKind.MINUTES -> SlidePaper(Pink, Ink, Lemon, Ink, listOf(Lemon, Violet))
-        // The four of 24 Nov 2026 (RecapMomentSlides): each a paper none of the slides that can come next to it has.
-        SlideKind.SEASONS -> SlidePaper(Sky, Ink, Ink, Cream, listOf(Lemon, Mint))
-        SlideKind.HOUR -> SlidePaper(Orange, Ink, Plum, Cream, listOf(Plum, Lemon))
-        SlideKind.NIGHT -> SlidePaper(Blue, Cream, Lemon, Ink, listOf(Sky, Lemon))
-        SlideKind.STREAK -> SlidePaper(Mint, Ink, Violet, Cream)
-        SlideKind.WEEK -> SlidePaper(Tomato, Ink, Lemon, Ink, listOf(Lemon, Plum))
-        SlideKind.ARTISTS -> SlidePaper(Plum, Cream, Lemon, Ink, listOf(Pink, Lemon))
-        SlideKind.ONLY_HERE -> SlidePaper(Color(0xFF11141D), Color(0xFFF3F5FA), Color(0xFFE4E7EE), Color(0xFF0D0F14), listOf(Color(0xFF252B3B), Color(0xFF394156)))
-        // Lilac, not the mock's mint: it can come right after the streak's mint when there is no artists slide.
-        SlideKind.WHERE_FROM -> SlidePaper(Lilac, Ink, Plum, Cream, listOf(Lemon, Plum))
-        SlideKind.SKIPPED -> SlidePaper(Lemon, Ink, Plum, Cream, listOf(Tomato, Sky))
-        SlideKind.CAME_BACK -> SlidePaper(Pink, Ink, Plum, Cream, listOf(Violet, Lemon))
-        SlideKind.COUNTDOWN -> SlidePaper(COUNTDOWN_COLOURS[step.coerceIn(0, COUNTDOWN_COLOURS.lastIndex)].paper, Ink, Ink, Cream, listOf(Lemon, Blue))
-        SlideKind.NUMBER_ONE -> SlidePaper(Ink, Cream, Lemon, Ink, listOf(Lemon, Pink))
-        SlideKind.CARD -> SlidePaper(Cream, Ink, Ink, Cream, listOf(Blue, Lemon))
-        SlideKind.NOTE_WRITE -> SlidePaper(Lemon, Ink, Plum, Cream, listOf(Plum, Sky))
-        SlideKind.THANKS -> SlidePaper(Color(0xFF0E1015), Color(0xFFF3F5FA), Color(0xFFE4E7EE), Color(0xFF0D0F14), listOf(Color(0xFF1D222F), Color(0xFF30374A)))
+/** Each slide's Liquid Glass dark palette: smoked obsidian, slate, cobalt, and subtle silver ink. */
+internal fun paperOf(kind: SlideKind, step: Int = 0): SlidePaper {
+    val lightInk = Color(0xFFF3F5FA)
+    val darkOnAccent = Color(0xFF0D0F14)
+    val frostAccent = Color(0xFFE4E7EE)
+    val warmAccent = Color(0xFFF2E6D8)
+    val iceAccent = Color(0xFFD6E4FF)
+    val roseAccent = Color(0xFFF2DFE8)
+    val darkRims = listOf(Color(0xFF1D222F), Color(0xFF282E3E))
+    return when (kind) {
+        SlideKind.SINCE -> SlidePaper(Color(0xFF131620), lightInk, frostAccent, darkOnAccent, darkRims)
+        SlideKind.NOTE_READ -> SlidePaper(Color(0xFF15192B), lightInk, iceAccent, darkOnAccent, listOf(Color(0xFF222944), Color(0xFF30395C)))
+        SlideKind.MINUTES -> SlidePaper(Color(0xFF181B24), lightInk, frostAccent, darkOnAccent, listOf(Color(0xFF252A38), Color(0xFF33394A)))
+        SlideKind.SEASONS -> SlidePaper(Color(0xFF111E24), lightInk, Color(0xFFD4EEF2), darkOnAccent, listOf(Color(0xFF1C303A), Color(0xFF27424F)))
+        SlideKind.HOUR -> SlidePaper(Color(0xFF1F1915), lightInk, warmAccent, darkOnAccent, listOf(Color(0xFF322821), Color(0xFF44372D)))
+        SlideKind.NIGHT -> SlidePaper(Color(0xFF121829), lightInk, iceAccent, darkOnAccent, listOf(Color(0xFF1D2742), Color(0xFF29375B)))
+        SlideKind.STREAK -> SlidePaper(Color(0xFF111E24), lightInk, Color(0xFFD6F2E6), darkOnAccent, listOf(Color(0xFF1B302C), Color(0xFF26423D)))
+        SlideKind.WEEK -> SlidePaper(Color(0xFF21161C), lightInk, roseAccent, darkOnAccent, listOf(Color(0xFF33212B), Color(0xFF452E3A)))
+        SlideKind.ARTISTS -> SlidePaper(Color(0xFF1B1526), lightInk, Color(0xFFE7DCFA), darkOnAccent, listOf(Color(0xFF2B223D), Color(0xFF3B2F52)))
+        SlideKind.ONLY_HERE -> SlidePaper(Color(0xFF11141D), lightInk, frostAccent, darkOnAccent, listOf(Color(0xFF252B3B), Color(0xFF394156)))
+        SlideKind.WHERE_FROM -> SlidePaper(Color(0xFF15192B), lightInk, iceAccent, darkOnAccent, listOf(Color(0xFF232945), Color(0xFF323B61)))
+        SlideKind.SKIPPED -> SlidePaper(Color(0xFF21161C), lightInk, roseAccent, darkOnAccent, listOf(Color(0xFF34222B), Color(0xFF482F3C)))
+        SlideKind.CAME_BACK -> SlidePaper(Color(0xFF181B24), lightInk, frostAccent, darkOnAccent, darkRims)
+        SlideKind.COUNTDOWN -> {
+            val st = COUNTDOWN_COLOURS[step.coerceIn(0, COUNTDOWN_COLOURS.lastIndex)]
+            SlidePaper(st.paper, lightInk, st.star, darkOnAccent, listOf(Color(0xFF23293A), Color(0xFF323A52)))
+        }
+        SlideKind.NUMBER_ONE -> SlidePaper(Color(0xFF1F1915), lightInk, warmAccent, darkOnAccent, listOf(Color(0xFF312720), Color(0xFF44362C)))
+        SlideKind.CARD -> SlidePaper(Color(0xFF181B24), lightInk, frostAccent, darkOnAccent, darkRims)
+        SlideKind.NOTE_WRITE -> SlidePaper(Color(0xFF1B1526), lightInk, Color(0xFFE7DCFA), darkOnAccent, listOf(Color(0xFF2B223D), Color(0xFF3B2F52)))
+        SlideKind.THANKS -> SlidePaper(Color(0xFF0E1015), lightInk, frostAccent, darkOnAccent, listOf(Color(0xFF1D222F), Color(0xFF30374A)))
     }
 }
 

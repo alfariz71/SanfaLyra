@@ -377,26 +377,107 @@ object YouTube {
             ?: throw IllegalStateException("No related videos found on YouTube Web for $videoId")
     }
 
-    suspend fun homePodcastShelves(): Result<List<HomePage.Section>> = runCatchingCancellable {
-        val queries = listOf(
-            "Podcast Horor & Misteri Indonesia" to "Podcast Horor & Misteri",
-            "Podcast Indonesia Populer" to "Podcast Populer Indonesia",
-            "Podcast Komedi & Cerita Indonesia" to "Komedi & Talkshow",
-        )
+    private suspend fun homeSearchShelves(
+        label: String,
+        queries: List<Pair<String, String>>,
+        filter: SearchFilter,
+        itemFilter: (YTItem) -> Boolean = { true },
+    ): Result<List<HomePage.Section>> = runCatchingCancellable {
         coroutineScope {
             queries.map { (q, heading) ->
                 async {
-                    val res = runCatching { searchWebPodcasts(q).getOrThrow() }.getOrNull() ?: return@async null
-                    if (res.items.isEmpty()) return@async null
+                    val res = runCatching { search(q, filter).getOrThrow() }.getOrNull() ?: return@async null
+                    val items = res.items.filter(itemFilter).distinctBy { it.id }.take(15)
+                    if (items.isEmpty()) return@async null
                     HomePage.Section(
                         title = heading,
-                        label = "Podcasts",
+                        label = label,
                         thumbnail = null,
                         endpoint = null,
-                        items = res.items.take(15),
+                        items = items,
                     )
                 }
             }.awaitAll().filterNotNull()
+        }
+    }
+
+    suspend fun homePodcastShelves(): Result<List<HomePage.Section>> =
+        homeSearchShelves(
+            label = "Podcasts",
+            queries = listOf(
+                "Podcast Horor & Misteri Indonesia" to "Podcast Horor & Misteri",
+                "Podcast Indonesia Populer" to "Podcast Populer Indonesia",
+                "Podcast Komedi & Cerita Indonesia" to "Komedi & Talkshow",
+            ),
+            filter = SearchFilter.FILTER_PODCAST,
+        )
+
+    suspend fun homeVideoShelves(seedArtists: List<String> = emptyList()): Result<List<HomePage.Section>> {
+        val topSeed = seedArtists.firstOrNull()?.takeIf { it.isNotBlank() }
+        val secondSeed = seedArtists.getOrNull(1)?.takeIf { it.isNotBlank() }
+        val queries = buildList {
+            if (topSeed != null) add("$topSeed official music video" to "Music Video Untukmu")
+            else add("Official Music Video Indonesia Populer" to "Official Music Video")
+            if (secondSeed != null) add("$secondSeed live performance" to "Live Performance")
+            else add("Live Performance Musik Indonesia" to "Live Performance")
+            add("Video Klip Musik Trending Indonesia" to "Trending Music Videos")
+        }
+        return homeSearchShelves(
+            label = "Videos",
+            queries = queries,
+            filter = SearchFilter.FILTER_VIDEO,
+            itemFilter = { it is SongItem },
+        )
+    }
+
+    suspend fun homeArtistShelves(seedArtists: List<String> = emptyList()): Result<List<HomePage.Section>> {
+        val topSeed = seedArtists.firstOrNull()?.takeIf { it.isNotBlank() }
+        val queries = buildList {
+            if (topSeed != null) add(topSeed to "Artis & Channel Terkait")
+            else add("Penyanyi Pop Indonesia" to "Artis Populer")
+            add("Musisi Indie Indonesia" to "Indie & Alternatif")
+            add("Band Pop Rock Indonesia" to "Band & Musisi")
+        }
+        return homeSearchShelves(
+            label = "Artists",
+            queries = queries,
+            filter = SearchFilter.FILTER_ARTIST,
+            itemFilter = { it is ArtistItem },
+        )
+    }
+
+    suspend fun homeAlbumShelves(seedArtists: List<String> = emptyList()): Result<List<HomePage.Section>> {
+        val topSeed = seedArtists.firstOrNull()?.takeIf { it.isNotBlank() }
+        val queries = buildList {
+            if (topSeed != null) add("$topSeed album" to "Album Pilihan Untukmu")
+            else add("Album Pop Indonesia Terbaik" to "Album Populer")
+            add("Album Indie Indonesia" to "Rekomendasi Album")
+        }
+        return runCatchingCancellable {
+            coroutineScope {
+                val exploreDeferred = async { runCatching { explore().getOrThrow() }.getOrNull() }
+                val searchedDeferred = async {
+                    homeSearchShelves(
+                        label = "Albums",
+                        queries = queries,
+                        filter = SearchFilter.FILTER_ALBUM,
+                        itemFilter = { it is AlbumItem },
+                    ).getOrNull().orEmpty()
+                }
+                val newReleases = exploreDeferred.await()?.newReleaseAlbums.orEmpty().distinctBy { it.id }.take(15)
+                val sections = mutableListOf<HomePage.Section>()
+                if (newReleases.isNotEmpty()) {
+                    sections += HomePage.Section(
+                        title = "New Releases",
+                        label = "Albums",
+                        thumbnail = null,
+                        endpoint = null,
+                        items = newReleases,
+                    )
+                }
+                sections += searchedDeferred.await()
+                sections
+            }
         }
     }
 

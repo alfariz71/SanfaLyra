@@ -74,7 +74,7 @@ internal object PaperShapes {
         Paper.STAR6 -> star(6, 0.56)
         Paper.STAR4 -> star(4, 0.42)
         Paper.FLOWER -> polar { a -> 50 * (1 - 0.13 * (1 - abs(cos(4 * (a + PI / 2))))) }
-        Paper.TRI -> cast(rounded(listOf(14.0 to 7.0, 93.0 to 50.0, 14.0 to 93.0), 13.0), 40.0, 50.0)
+        Paper.TRI -> cast(sanfaDelta(), 40.0, 50.0)
         Paper.SQUARE -> cast(rounded(listOf(7.0 to 7.0, 93.0 to 7.0, 93.0 to 93.0, 7.0 to 93.0), 20.0))
         Paper.PILL -> cast(rounded(listOf(2.0 to 31.0, 98.0 to 31.0, 98.0 to 69.0, 2.0 to 69.0), 18.5))
         Paper.DOME -> {
@@ -148,6 +148,34 @@ internal object PaperShapes {
             while (da > PI) da -= 2 * PI
             while (da < -PI) da += 2 * PI
             for (s in 0..steps) out += (cx + radius * cos(a1 + da * s / steps)) to (cy + radius * sin(a1 + da * s / steps))
+        }
+        return out
+    }
+
+    /** SanfaLyra's delta-wing mark with a curved inward notch on its left edge, sampled cleanly for morphing. */
+    private fun sanfaDelta(samplesPerCurve: Int = 16): List<Pair<Double, Double>> {
+        data class Seg(val x0: Double, val y0: Double, val x1: Double, val y1: Double, val x2: Double, val y2: Double, val x3: Double, val y3: Double)
+        val curves = listOf(
+            Seg(88.0, 50.0, 88.0, 57.5, 80.5, 62.5, 69.0, 69.5),
+            Seg(69.0, 69.5, 54.0, 78.5, 42.5, 87.5, 32.0, 91.5),
+            Seg(32.0, 91.5, 20.0, 96.0, 11.5, 88.5, 13.8, 76.5),
+            Seg(13.8, 76.5, 17.5, 65.0, 26.5, 57.5, 26.5, 50.0),
+            Seg(26.5, 50.0, 26.5, 42.5, 17.5, 35.0, 13.8, 23.5),
+            Seg(13.8, 23.5, 11.5, 11.5, 20.0, 4.0, 32.0, 8.5),
+            Seg(32.0, 8.5, 42.5, 12.5, 54.0, 21.5, 69.0, 30.5),
+            Seg(69.0, 30.5, 80.5, 37.5, 88.0, 42.5, 88.0, 50.0),
+        )
+        val out = mutableListOf<Pair<Double, Double>>()
+        for (c in curves) {
+            for (s in 0 until samplesPerCurve) {
+                val t = s.toDouble() / samplesPerCurve
+                val u = 1.0 - t
+                val u2 = u * u
+                val t2 = t * t
+                val x = u2 * u * c.x0 + 3 * u2 * t * c.x1 + 3 * u * t2 * c.x2 + t2 * t * c.x3
+                val y = u2 * u * c.y0 + 3 * u2 * t * c.y1 + 3 * u * t2 * c.y2 + t2 * t * c.y3
+                out += x to y
+            }
         }
         return out
     }

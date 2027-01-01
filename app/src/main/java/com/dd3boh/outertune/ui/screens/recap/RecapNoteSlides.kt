@@ -504,11 +504,14 @@ private fun NoteButton(text: String, filled: Boolean, lock: Boolean = false, dim
             .height(46.dp)
             .graphicsLayer { alpha = if (dim) 0.55f else 1f }
             .clip(shape)
-            .then(if (filled) Modifier.background(RecapInk.Ink) else Modifier.background(RecapInk.Ink.copy(alpha = 0.14f)).border(2.dp, RecapInk.Ink, shape))
+            .then(
+                if (filled) Modifier.background(Color(0xFFE6EAF2))
+                else Modifier.background(Color.White.copy(alpha = 0.12f)).border(1.5.dp, Color.White.copy(alpha = 0.36f), shape)
+            )
             .recapClick(onClick)
             .padding(start = if (lock) 18.dp else 22.dp, end = 22.dp),
     ) {
-        if (lock) Icon(Icons.Rounded.Lock, null, tint = RecapInk.Cream, modifier = Modifier.size(20.dp))
-        Text(text, style = RecapType.button, color = if (filled) RecapInk.Cream else RecapInk.Ink, maxLines = 1, softWrap = false)
+        if (lock) Icon(Icons.Rounded.Lock, null, tint = Color(0xFF0E1015), modifier = Modifier.size(20.dp))
+        Text(text, style = RecapType.button, color = if (filled) Color(0xFF0E1015) else Color(0xFFF3F6FC), maxLines = 1, softWrap = false)
     }
 }

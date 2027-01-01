@@ -77,6 +77,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -93,6 +94,15 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.AlignmentLine
@@ -828,26 +838,28 @@ internal fun Badge(main: String, s: SlideScope, at: Float, turn: Float, side: Dp
             .enter(s, Entrance.SLAP, at, turn)
             .size(side)
             .shadow(9.dp, CircleShape, ambientColor = RecapInk.Shade, spotColor = RecapInk.Shade)
-            .background(RecapInk.Lemon, CircleShape)
-            .border(BadgeFit.RING, RecapInk.White, CircleShape),
+            .background(Color(0xFFE6EAF2), CircleShape)
+            .border(BadgeFit.RING, Color.White.copy(alpha = 0.72f), CircleShape),
     ) {
-        Text(words, style = mainStyle(fit), color = RecapInk.Ink, maxLines = 2, softWrap = false)
+        Text(words, style = mainStyle(fit), color = Color(0xFF0E1015), maxLines = 2, softWrap = false)
         if (small != null) Text(
-            small, style = smallStyle, color = RecapInk.Ink, maxLines = 2,
+            small, style = smallStyle, color = Color(0xFF0E1015), maxLines = 2,
             modifier = Modifier.widthIn(max = side * BadgeFit.SMALL).padding(top = above, bottom = under),
         )
     }
 }
 
-/** A label of ink on a slant, its paper's shadow hard behind it. */
+/** A frosted Liquid Glass label on a slant. */
 @Composable
 internal fun Tag(text: String, s: SlideScope, at: Float, turn: Float, modifier: Modifier = Modifier) {
     Text(
-        text, style = RecapType.tag, color = RecapInk.Cream, maxLines = 1, softWrap = false,
+        text, style = RecapType.tag, color = Color(0xFFF5F7FC), maxLines = 1, softWrap = false,
         modifier = modifier
             .enter(s, Entrance.SLAP, at, turn)
-            .drawBehind { drawRoundRect(RecapInk.Ink.copy(alpha = 0.22f), Offset(2.dp.toPx(), 3.dp.toPx()), size, CornerRadius(8.dp.toPx())) }
-            .background(RecapInk.Ink, RoundedCornerShape(8.dp))
+            .shadow(8.dp, RoundedCornerShape(10.dp), ambientColor = Color.Black, spotColor = Color.Black)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF1D2330).copy(alpha = 0.90f))
+            .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(10.dp))
             .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 7.dp),
     )
 }
@@ -1090,9 +1102,9 @@ private fun Sky(s: SlideScope, modifier: Modifier) {
                 val top = Offset(k * (bar + gap), size.height - h)
                 if (biggest) {
                     val ring = 1.5.dp.toPx()
-                    drawRoundRect(RecapInk.Ink, Offset(top.x - ring, top.y - ring), Size(bar + 2 * ring, h + ring), corner, alpha = alpha)
-                    drawRoundRect(RecapInk.Lemon, top, Size(bar, h), corner, alpha = alpha)
-                } else drawRoundRect(RecapInk.Ink, top, Size(bar, h), corner, alpha = alpha)
+                    drawRoundRect(c.ink.copy(alpha = 0.55f), Offset(top.x - ring, top.y - ring), Size(bar + 2 * ring, h + ring), corner, alpha = alpha)
+                    drawRoundRect(c.accent, top, Size(bar, h), corner, alpha = alpha)
+                } else drawRoundRect(c.ink.copy(alpha = 0.58f), top, Size(bar, h), corner, alpha = alpha)
             }
         }
         // The flag over the biggest day, turned to the side with more room.
@@ -1112,7 +1124,7 @@ private fun Sky(s: SlideScope, modifier: Modifier) {
         Canvas(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(ticks).graphicsLayer {
             alpha = RecapMotion.Ease.transform(((s.elapsed() - 2.3f * RecapMotion.STEP_MS) / RecapMotion.FADE_MS).coerceIn(0f, 1f))
         }) {
-            drawLine(RecapInk.Ink, Offset(0f, 1.dp.toPx()), Offset(size.width, 1.dp.toPx()), 2.dp.toPx())
+            drawLine(c.ink.copy(alpha = 0.42f), Offset(0f, 1.dp.toPx()), Offset(size.width, 1.dp.toPx()), 2.dp.toPx())
             val style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c.ink2)
             var lastEnd = -1f
             months.forEachIndexed { i, d ->
@@ -1182,10 +1194,10 @@ private fun Dial(s: SlideScope, side: Dp, roomWidth: Dp, modifier: Modifier) {
     val measurer = rememberTextMeasurer()
     // The quarters of the day as a clock face marks them, in every language.
     val labels = listOf("00", "06", "12", "18")
-    val hourStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = RecapInk.Ink)
+    val hourStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = s.paper.ink)
     val density = LocalDensity.current
     // Half the width of the hour on the sun's left, "18", as the phone's text size draws it: the minutes' tag keeps clear of it.
-    val leftHourHalf = remember(measurer, density) { measurer.measure(labels[3], hourStyle).size.width / 2f }
+    val leftHourHalf = remember(measurer, density, s.paper.ink) { measurer.measure(labels[3], hourStyle).size.width / 2f }
     val most = (r.msByHour.maxOrNull() ?: 0L).coerceAtLeast(1L)
     if (s.still) s.arrives(2f, RecapMotion.CALM_FADE_MS) else s.arrives(RecapMotion.RAY_FROM, (23 * RecapMotion.RAY_GAP_MS).toInt() + RecapMotion.RAY_MS)
     s.arrives(1.6f, 500)
@@ -1206,7 +1218,7 @@ private fun Dial(s: SlideScope, side: Dp, roomWidth: Dp, modifier: Modifier) {
                 if (shown <= 0f || alpha <= 0f) continue
                 val start = Offset(center.x + (cos(a) * r0).toFloat(), center.y + (sin(a) * r0).toFloat())
                 val end = Offset(center.x + (cos(a) * (r0 + len * shown)).toFloat(), center.y + (sin(a) * (r0 + len * shown)).toFloat())
-                drawLine(RecapInk.Ink.copy(alpha = if (peak) 1f else 0.42f), start, end, (if (peak) 13f else 9f) * k, StrokeCap.Round, alpha = alpha)
+                drawLine(s.paper.ink.copy(alpha = if (peak) 0.96f else 0.36f), start, end, (if (peak) 13f else 9f) * k, StrokeCap.Round, alpha = alpha)
             }
             val labelAlpha = RecapMotion.Ease.transform(((el - (if (s.still) 2f else 1.6f) * RecapMotion.STEP_MS) / 500f).coerceIn(0f, 1f))
             listOf(0 to -1, 1 to 0, 0 to 1, -1 to 0).forEachIndexed { i, (dx, dy) ->
@@ -1359,7 +1371,7 @@ private fun Calendar(s: SlideScope, room: SlideRoom) {
                 when {
                     ms <= 0 -> {
                         val inset = 0.75.dp.toPx()
-                        drawRoundRect(RecapInk.Ink.copy(alpha = 0.28f), at + Offset(inset, inset), Size(px - 2 * inset, px - 2 * inset), corner, style = Stroke(1.5.dp.toPx()), alpha = fade)
+                        drawRoundRect(c.ink.copy(alpha = 0.22f), at + Offset(inset, inset), Size(px - 2 * inset, px - 2 * inset), corner, style = Stroke(1.5.dp.toPx()), alpha = fade)
                     }
                     inStreak -> {
                         val t = if (s.still) fade else RecapMotion.TileEasing.transform(((el - RecapMotion.TILE_FROM * RecapMotion.STEP_MS - k++ * spread) / RecapMotion.TILE_MS).coerceIn(0f, 1f))
@@ -1367,13 +1379,13 @@ private fun Calendar(s: SlideScope, room: SlideRoom) {
                             val mid = at + Offset(px / 2, px / 2)
                             rotate(if (s.still) 0f else -40f * (1f - t), mid) {
                                 scale(if (s.still) 1f else t, if (s.still) 1f else t, mid) {
-                                    drawRoundRect(RecapInk.Ink.copy(alpha = 0.25f), at + Offset(0f, 2.dp.toPx()), Size(px, px), corner, alpha = if (s.still) t else 1f)
+                                    drawRoundRect(Color.Black.copy(alpha = 0.35f), at + Offset(0f, 2.dp.toPx()), Size(px, px), corner, alpha = if (s.still) t else 1f)
                                     drawRoundRect(c.accent, at, Size(px, px), corner, alpha = if (s.still) t else 1f)
                                 }
                             }
                         }
                     }
-                    else -> drawRoundRect(RecapInk.Ink.copy(alpha = 0.24f), at, Size(px, px), corner, alpha = fade)
+                    else -> drawRoundRect(c.ink.copy(alpha = 0.24f), at, Size(px, px), corner, alpha = fade)
                 }
             }
         }
@@ -1880,7 +1892,7 @@ private fun ColumnScope.OnlyHero(s: SlideScope, room: SlideRoom) {
 @Composable
 private fun Extra(s: SlideScope, at: Float, first: Boolean, content: @Composable RowScope.() -> Unit) {
     Column(Modifier.enter(s, Entrance.UP, at)) {
-        if (!first) Box(Modifier.fillMaxWidth().height(2.dp).background(RecapInk.Ink.copy(alpha = 0.18f)))
+        if (!first) Box(Modifier.fillMaxWidth().height(1.dp).background(s.paper.ink.copy(alpha = 0.16f)))
         // At least 6 dp over and under its words, which can take three lines with large text: at 1.3 in French two-line
         // words stood 5 dp from the hairline under them.
         Row(
@@ -1900,11 +1912,18 @@ private fun Lead(content: @Composable BoxScope.() -> Unit) {
     Box(Modifier.size(LEAD), contentAlignment = Alignment.Center, content = content)
 }
 
-/** An icon in lemon on a disc of ink, as the sound bars were. */
+/** An icon in a frosted Liquid Glass disc. */
 @Composable
 private fun InkDisc(icon: ImageVector) {
-    Box(Modifier.size(40.dp).background(RecapInk.Ink, CircleShape), contentAlignment = Alignment.Center) {
-        Icon(icon, null, tint = RecapInk.Lemon, modifier = Modifier.size(21.dp))
+    Box(
+        Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.12f))
+            .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, null, tint = Color(0xFFF3F5FA), modifier = Modifier.size(21.dp))
     }
 }
 
@@ -1925,13 +1944,13 @@ private fun RowScope.LineWords(main: String, quiet: String, s: SlideScope, words
 @Composable
 private fun People(modifier: Modifier) {
     Box(modifier) {
-        listOf(RecapInk.Lemon to Offset(0f, 0f), RecapInk.Sky to Offset(20f, 3f), RecapInk.Mint to Offset(10f, 13f)).forEach { (colour, at) ->
-            Box(Modifier.offset(at.x.dp, at.y.dp).size(24.dp).border(2.dp, RecapInk.White, CircleShape).padding(2.dp).background(colour, CircleShape))
+        listOf(Color(0xFFE6EAF2) to Offset(0f, 0f), Color(0xFF9AB0D4) to Offset(20f, 3f), Color(0xFF6B7791) to Offset(10f, 13f)).forEach { (colour, at) ->
+            Box(Modifier.offset(at.x.dp, at.y.dp).size(24.dp).border(2.dp, Color.White.copy(alpha = 0.85f), CircleShape).padding(2.dp).background(colour, CircleShape))
         }
     }
 }
 
-/** Every song Auto brought, one dot each in the order they came, coming in once: kept ones in cream and bigger, liked ones ringed. */
+/** Every song Auto brought, one dot each in the order they came, coming in once: kept ones bright and bigger, liked ones ringed. */
 @Composable
 private fun Dots(auto: AutoFinds, s: SlideScope, modifier: Modifier, maxHeight: Dp) {
     BoxWithConstraints(modifier) {
@@ -1955,9 +1974,9 @@ private fun Dots(auto: AutoFinds, s: SlideScope, modifier: Modifier, maxHeight: 
                 val m = auto.marks[i]
                 val centre = Offset((i % cols) * p + p / 2, (i / cols) * p + p / 2)
                 val fresh = if (s.still) 0f else max(0f, 1f - (upto - i) / 160f)
-                if (m and AutoFinds.MARK_KEPT != 0) drawCircle(RecapInk.Cream, (2.35f + fresh * 1.6f) * k * density, centre)
-                else drawCircle(RecapInk.Ink.copy(alpha = 0.3f), (1.45f + fresh) * k * density, centre)
-                if (m and AutoFinds.MARK_LIKED != 0) drawCircle(RecapInk.Ink, 2.9f * k * density, centre, style = Stroke(1.3f * k * density))
+                if (m and AutoFinds.MARK_KEPT != 0) drawCircle(s.paper.ink, (2.35f + fresh * 1.6f) * k * density, centre)
+                else drawCircle(s.paper.ink.copy(alpha = 0.28f), (1.45f + fresh) * k * density, centre)
+                if (m and AutoFinds.MARK_LIKED != 0) drawCircle(s.paper.accent, 2.9f * k * density, centre, style = Stroke(1.3f * k * density))
             }
         }
     }
@@ -2089,13 +2108,13 @@ internal fun WhereFromSlide(s: SlideScope) {
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(minOf(126.dp, room.width * 0.34f)),
                     )
                     // The first source's bar in the accent, the others in ink, each as long as its share of the first's.
-                    Box(Modifier.weight(1f).height(14.dp).clip(RoundedCornerShape(7.dp)).background(RecapInk.Ink.copy(alpha = 0.13f))) {
+                    Box(Modifier.weight(1f).height(14.dp).clip(RoundedCornerShape(7.dp)).background(c.ink.copy(alpha = 0.14f))) {
                         Box(
                             Modifier
                                 .fillMaxHeight()
                                 .fillMaxWidth((percents[i].toFloat() / percents.first().coerceAtLeast(1)).coerceIn(0.04f, 1f))
                                 .clip(RoundedCornerShape(7.dp))
-                                .background(if (i == 0) c.accent else RecapInk.Ink),
+                                .background(if (i == 0) c.accent else c.ink.copy(alpha = 0.65f)),
                         )
                     }
                     Text(
@@ -2155,9 +2174,9 @@ internal fun CountdownSlide(s: SlideScope, step: Int) {
                 "$rank",
                 style = RecapType.giant.copy(
                     fontSize = with(density) { (stage * 1.25f).toSp() },
-                    shadow = Shadow(RecapInk.White, Offset(with(density) { 6.dp.toPx() }, with(density) { 7.dp.toPx() }), 0f),
+                    shadow = Shadow(Color.Black.copy(alpha = 0.45f), Offset(with(density) { 6.dp.toPx() }, with(density) { 7.dp.toPx() }), 0f),
                 ),
-                color = RecapInk.Ink,
+                color = c.ink,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Visible,
@@ -2205,10 +2224,10 @@ internal fun CountdownSlide(s: SlideScope, step: Int) {
                         // 32 dp, or as tall as larger text needs: at text size 2.0 a fixed 32 cut the feet off its letters
                         // ("plays" read "plavs", 4 Dec 2026). Its lines are set in em, as the phone's text size draws them.
                         .heightIn(min = 32.dp)
-                        .then(if (now) Modifier.background(RecapInk.Ink, RoundedCornerShape(8.dp)) else Modifier)
+                        .then(if (now) Modifier.background(c.accent, RoundedCornerShape(8.dp)) else Modifier)
                         .padding(horizontal = 8.dp, vertical = 2.dp),
                 ) {
-                    val ink = if (now) RecapInk.Cream else c.ink
+                    val ink = if (now) c.onAccent else c.ink
                     Text("$place", style = RecapType.tag.copy(fontSize = 18.sp), color = ink, modifier = Modifier.width(16.dp))
                     if (place < rank) {
                         // Still to come: hidden, a blur and a bar.
@@ -2218,11 +2237,11 @@ internal fun CountdownSlide(s: SlideScope, step: Int) {
                                 modifier = Modifier.fillMaxSize().then(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(6.dp) else Modifier.graphicsLayer { alpha = 0.3f }),
                             )
                         }
-                        Box(Modifier.fillMaxWidth(listOf(0.44f, 0.56f, 0.36f, 0.5f)[(place - 1) % 4]).height(9.dp).background(RecapInk.Ink.copy(alpha = 0.2f), RoundedCornerShape(5.dp)))
+                        Box(Modifier.fillMaxWidth(listOf(0.44f, 0.56f, 0.36f, 0.5f)[(place - 1) % 4]).height(9.dp).background(c.ink.copy(alpha = 0.2f), RoundedCornerShape(5.dp)))
                     } else {
-                        AsyncImage(s.shown.song(other.songId)?.cover, null, contentScale = ContentScale.Crop, modifier = Modifier.size(26.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFFDDDAD3)))
+                        AsyncImage(s.shown.song(other.songId)?.cover, null, contentScale = ContentScale.Crop, modifier = Modifier.size(26.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF282E3E)))
                         Text(s.shown.song(other.songId)?.title.orEmpty(), fontSize = 14.5.sp, lineHeight = 1.25.em, fontWeight = FontWeight.Medium, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Text(w.plays(other.plays), fontSize = 12.5.sp, lineHeight = 1.25.em, color = if (now) RecapInk.Cream.copy(alpha = 0.75f) else c.ink2, maxLines = 1)
+                        Text(w.plays(other.plays), fontSize = 12.5.sp, lineHeight = 1.25.em, color = if (now) c.onAccent.copy(alpha = 0.72f) else c.ink2, maxLines = 1)
                     }
                 }
             }
@@ -2335,11 +2354,12 @@ internal fun CardSlide(s: SlideScope, card: Bitmap?, sharing: Boolean, onShare: 
                 .enter(s, Entrance.DROP, 0.8f, -2f)
                 .width(width)
                 .aspectRatio(9f / 16f)
-                .shadow(18.dp, RoundedCornerShape(14.dp), ambientColor = RecapInk.Shade, spotColor = RecapInk.Shade)
-                .background(RecapInk.White, RoundedCornerShape(14.dp))
+                .shadow(18.dp, RoundedCornerShape(16.dp), ambientColor = Color.Black, spotColor = Color.Black)
+                .background(Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(16.dp))
                 .padding(5.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(RecapInk.Blue),
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0xFF141822)),
         ) {
             card?.let { Image(it.asImageBitmap(), stringResource(R.string.recap_card_described), Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
         }
@@ -2426,28 +2446,96 @@ internal fun ThanksSlide(s: SlideScope, onAgain: () -> Unit, onDone: () -> Unit)
             s.stage.anchors.put(s.visit, Spot.THANKS_BURST, burst)
             s.stage.anchors.put(s.visit, Spot.THANKS_SQUIGGLE, ThanksPieces.squiggle(card, mel, burst, spots.seeYouTop, stage.unit, drawn, air, rtl))
         }
-        // The thank-you words, signed, in the design's box.
+        // Liquid Glass thank-you card: SanfaLyra personal message + bilingual pantun & clickable IG link.
+        val localeLang = LocalConfiguration.current.locales.get(0)?.language?.lowercase().orEmpty()
+        val isIndonesian = localeLang == "in" || localeLang == "id"
+        val igUrl = "https://www.instagram.com/alfariz_alll?evlk=bXMyZzNyZnNleWhv"
+        val uriHandler = LocalUriHandler.current
+        val bodyFontSize = if (tight) fitted(15f, THANKS_MOST) else if (room.fewer > 0) fitted(16f, THANKS_MOST) else 15.5.sp
+        val bodyLineHeight = if (tight) 1.28.em else 1.4.em
+        val glassCardShape = RoundedCornerShape(18.dp)
+        val pantunText = remember(igUrl) {
+            buildAnnotatedString {
+                append("Ikan hiu bawa layar, ....\n")
+                append("Gausah bayar, cukup follow IG saya. (")
+                withLink(
+                    LinkAnnotation.Url(
+                        url = igUrl,
+                        styles = TextLinkStyles(
+                            style = SpanStyle(
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                                textDecoration = TextDecoration.Underline,
+                            )
+                        ),
+                        linkInteractionListener = {
+                            runCatching { uriHandler.openUri(igUrl) }
+                        },
+                    )
+                ) {
+                    append("alfariz_alll")
+                }
+                append(") \uD83D\uDE0E\uD83D\uDE0E ")
+                withStyle(SpanStyle(color = Color(0xFFF3F5FA).copy(alpha = 0.72f))) {
+                    append("cuuakkksss")
+                }
+            }
+        }
+
         Column(
             Modifier
-                .padding(top = if (tight) 16.dp else 22.dp, bottom = if (tight) 8.dp else 14.dp)
+                .padding(top = if (tight) 14.dp else 18.dp, bottom = if (tight) 8.dp else 12.dp)
                 // Where it rests, before it flies in.
                 .onGloballyPositioned { spots.card = it.boundsInRoot(); place() }
                 .enter(s, Entrance.FLY, 2f, -1.2f, fy = 300f, fr = 8f)
                 .fillMaxWidth()
-                .drawBehind {
-                    drawRoundRect(
-                        RecapInk.Ink.copy(alpha = 0.55f),
-                        cornerRadius = CornerRadius(8.dp.toPx()),
-                        style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx()))),
+                .clip(glassCardShape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.12f),
+                            Color(0xFF1A1F2B).copy(alpha = 0.65f),
+                        )
                     )
-                }
-                .background(RecapInk.Cream.copy(alpha = 0.22f), RoundedCornerShape(8.dp))
-                .padding(start = 18.dp, end = 18.dp, top = if (tight) 14.dp else 20.dp, bottom = if (tight) 12.dp else 18.dp)
+                )
+                .border(
+                    width = 1.dp,
+                    brush = Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.34f),
+                            Color.White.copy(alpha = 0.10f),
+                        )
+                    ),
+                    shape = glassCardShape,
+                )
+                .padding(start = 18.dp, end = 18.dp, top = if (tight) 14.dp else 18.dp, bottom = if (tight) 12.dp else 16.dp)
         ) {
-            Text(stringResource(R.string.recap_thanks_words), fontSize = if (room.fewer > 0) fitted(18f, THANKS_MOST) else 18.sp, lineHeight = if (tight) 1.3.em else 1.45.em, color = RecapInk.Ink)
             Text(
-                stringResource(R.string.recap_thanks_signature), style = RecapType.tag.copy(fontSize = 24.sp), color = RecapInk.Ink,
-                modifier = Modifier.padding(top = if (tight) 6.dp else 10.dp).onGloballyPositioned { spots.mel = it.size; place() },
+                text = stringResource(R.string.recap_thanks_words),
+                fontSize = bodyFontSize,
+                lineHeight = bodyLineHeight,
+                color = Color(0xFFF2F5FA),
+            )
+            Spacer(Modifier.height(if (tight) 8.dp else 10.dp))
+            if (!isIndonesian) {
+                Text(
+                    text = "Indonesian language",
+                    fontSize = 11.sp,
+                    color = Color.White.copy(alpha = 0.45f),
+                    modifier = Modifier.padding(bottom = 2.dp),
+                )
+            }
+            Text(
+                text = pantunText,
+                fontSize = bodyFontSize,
+                lineHeight = bodyLineHeight,
+                color = Color(0xFFE7ECF6),
+            )
+            Text(
+                stringResource(R.string.recap_thanks_signature),
+                style = RecapType.tag.copy(fontSize = 24.sp),
+                color = Color.White,
+                modifier = Modifier.padding(top = if (tight) 8.dp else 12.dp).onGloballyPositioned { spots.mel = it.size; place() },
             )
         }
         if (tight) {
@@ -2470,22 +2558,26 @@ internal fun ThanksSlide(s: SlideScope, onAgain: () -> Unit, onDone: () -> Unit)
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 14.dp).enter(s, Entrance.UP, 3.8f)) {
             Text(
-                stringResource(R.string.recap_watch_again), style = RecapType.button, color = RecapInk.Ink,
+                stringResource(R.string.recap_watch_again),
+                style = RecapType.button,
+                color = Color(0xFFF3F6FC),
                 modifier = Modifier
                     .height(46.dp)
                     .clip(RoundedCornerShape(23.dp))
-                    .background(RecapInk.Ink.copy(alpha = 0.14f))
-                    .border(2.dp, RecapInk.Ink, RoundedCornerShape(23.dp))
+                    .background(Color.White.copy(alpha = 0.12f))
+                    .border(1.5.dp, Color.White.copy(alpha = 0.36f), RoundedCornerShape(23.dp))
                     .recapClick(onAgain)
                     .padding(horizontal = 22.dp)
                     .wrapCentre(),
             )
             Text(
-                stringResource(R.string.recap_done), style = RecapType.button, color = RecapInk.Cream,
+                stringResource(R.string.recap_done),
+                style = RecapType.button,
+                color = Color(0xFF0E1015),
                 modifier = Modifier
                     .height(46.dp)
                     .clip(RoundedCornerShape(23.dp))
-                    .background(RecapInk.Ink)
+                    .background(Color(0xFFE6EAF2))
                     .recapClick(onDone)
                     .padding(horizontal = 22.dp)
                     .wrapCentre(),

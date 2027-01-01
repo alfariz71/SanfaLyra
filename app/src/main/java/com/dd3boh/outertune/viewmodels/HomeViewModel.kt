@@ -64,6 +64,7 @@ import com.dd3boh.outertune.constants.PlaylistFilter
 import com.dd3boh.outertune.constants.PlaylistSortType
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.db.entities.Album
+import com.dd3boh.outertune.db.entities.Artist
 import com.dd3boh.outertune.db.entities.LocalItem
 import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.models.SimilarRecommendation
@@ -1356,17 +1357,32 @@ class HomeViewModel @Inject constructor(
             }.onFailure { Log.w("HomeViewModel", "Could not keep the Quick picks row", it) }
         }
     }
-    enum class HomeFeedMode { ALL, MUSIC, PODCASTS }
+    enum class HomeFeedMode { ALL, MUSIC, VIDEOS, PODCASTS, ARTISTS, ALBUMS }
 
     val homeFeedMode = MutableStateFlow(HomeFeedMode.ALL)
     val podcastShelves = MutableStateFlow<List<HomePage.Section>>(emptyList())
     val podcastLoading = MutableStateFlow(false)
     val recentPodcasts = MutableStateFlow<List<Song>>(emptyList())
 
+    val videoShelves = MutableStateFlow<List<HomePage.Section>>(emptyList())
+    val videoLoading = MutableStateFlow(false)
+
+    val artistShelves = MutableStateFlow<List<HomePage.Section>>(emptyList())
+    val artistLoading = MutableStateFlow(false)
+    val recentArtists = MutableStateFlow<List<Artist>>(emptyList())
+
+    val albumShelves = MutableStateFlow<List<HomePage.Section>>(emptyList())
+    val albumLoading = MutableStateFlow(false)
+    val recentAlbums = MutableStateFlow<List<Album>>(emptyList())
+
     fun setHomeFeedMode(mode: HomeFeedMode) {
         homeFeedMode.value = mode
-        if (mode == HomeFeedMode.PODCASTS && podcastShelves.value.isEmpty() && !podcastLoading.value) {
-            loadPodcastShelves()
+        when (mode) {
+            HomeFeedMode.VIDEOS -> if (videoShelves.value.isEmpty() && !videoLoading.value) loadVideoShelves()
+            HomeFeedMode.PODCASTS -> if (podcastShelves.value.isEmpty() && !podcastLoading.value) loadPodcastShelves()
+            HomeFeedMode.ARTISTS -> if (artistShelves.value.isEmpty() && !artistLoading.value) loadArtistShelves()
+            HomeFeedMode.ALBUMS -> if (albumShelves.value.isEmpty() && !albumLoading.value) loadAlbumShelves()
+            HomeFeedMode.ALL, HomeFeedMode.MUSIC -> Unit
         }
     }
 
@@ -1379,23 +1395,70 @@ class HomeViewModel @Inject constructor(
                 (item.duration == null || item.duration!! < WebVideoQueue.PODCAST_MIN_DURATION_SECONDS)
             )
 
-    private fun loadPodcastShelves() {
+    private fun loadModeShelves(
+        loadingFlow: MutableStateFlow<Boolean>,
+        shelvesFlow: MutableStateFlow<List<HomePage.Section>>,
+        beforeFetch: suspend () -> List<String> = { emptyList() },
+        fetcher: suspend (List<String>) -> Result<List<HomePage.Section>>,
+    ) {
         viewModelScope.launch(Dispatchers.IO) {
-            podcastLoading.value = true
-            runCatching {
-                recentPodcasts.value = database.mostPlayedSongs(0L, limit = 40).first()
-                    .filter { it.song.duration >= WebVideoQueue.PODCAST_MIN_DURATION_SECONDS }
-                    .distinctBy { it.id }
-                    .take(15)
-            }
-            YouTube.homePodcastShelves()
+            loadingFlow.value = true
+            val seeds = runCatching { beforeFetch() }.getOrDefault(emptyList())
+            fetcher(seeds)
                 .onSuccess { shelves ->
-                    if (shelves.isNotEmpty()) podcastShelves.value = shelves
+                    if (shelves.isNotEmpty()) shelvesFlow.value = shelves
                 }
                 .onFailure { reportException(it) }
-            podcastLoading.value = false
+            loadingFlow.value = false
         }
     }
+
+    private suspend fun topSeedArtistNames(): List<String> =
+        database.mostPlayedArtists(0, 1, limit = 10).first()
+            .map { it.artist.name }
+            .filter { it.isNotBlank() }
+            .take(3)
+
+    private fun loadPodcastShelves() = loadModeShelves(
+        loadingFlow = podcastLoading,
+        shelvesFlow = podcastShelves,
+        beforeFetch = {
+            recentPodcasts.value = database.mostPlayedSongs(0L, limit = 40).first()
+                .filter { it.song.duration >= WebVideoQueue.PODCAST_MIN_DURATION_SECONDS }
+                .distinctBy { it.id }
+                .take(15)
+            emptyList()
+        },
+        fetcher = { YouTube.homePodcastShelves() },
+    )
+
+    private fun loadVideoShelves() = loadModeShelves(
+        loadingFlow = videoLoading,
+        shelvesFlow = videoShelves,
+        beforeFetch = { topSeedArtistNames() },
+        fetcher = { seeds -> YouTube.homeVideoShelves(seeds) },
+    )
+
+    private fun loadArtistShelves() = loadModeShelves(
+        loadingFlow = artistLoading,
+        shelvesFlow = artistShelves,
+        beforeFetch = {
+            val top = database.mostPlayedArtists(0, 1, limit = 15).first()
+            recentArtists.value = top
+            top.map { it.artist.name }.filter { it.isNotBlank() }.take(3)
+        },
+        fetcher = { seeds -> YouTube.homeArtistShelves(seeds) },
+    )
+
+    private fun loadAlbumShelves() = loadModeShelves(
+        loadingFlow = albumLoading,
+        shelvesFlow = albumShelves,
+        beforeFetch = {
+            recentAlbums.value = database.mostPlayedAlbums(0L, limit = 15, offset = 0).first()
+            topSeedArtistNames()
+        },
+        fetcher = { seeds -> YouTube.homeAlbumShelves(seeds) },
+    )
 
     val forgottenFavorites = MutableStateFlow<List<Song>?>(null)
     val keepListening = MutableStateFlow<List<LocalItem>?>(null)

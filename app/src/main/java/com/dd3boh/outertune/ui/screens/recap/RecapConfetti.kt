@@ -147,6 +147,13 @@ internal class RecapConfetti {
     }
 
     private companion object {
-        val COLOURS = with(RecapInk) { listOf(Lemon, Pink, Blue, Mint, Orange, Cream, Sky, Violet) }
+        val COLOURS = listOf(
+            Color(0xFFF5F7FC),
+            Color(0xFFD6DCE8),
+            Color(0xFFAAB6CF),
+            Color(0xFF7D89A3),
+            Color(0xFFC2CEE5),
+            Color(0xFFE8EEFA),
+        )
     }
 }

@@ -341,6 +341,14 @@ fun HomeScreen(
     val podcastShelves by viewModel.podcastShelves.collectWhileShown()
     val podcastLoading by viewModel.podcastLoading.collectWhileShown()
     val recentPodcasts by viewModel.recentPodcasts.collectWhileShown()
+    val videoShelves by viewModel.videoShelves.collectWhileShown()
+    val videoLoading by viewModel.videoLoading.collectWhileShown()
+    val artistShelves by viewModel.artistShelves.collectWhileShown()
+    val artistLoading by viewModel.artistLoading.collectWhileShown()
+    val recentArtists by viewModel.recentArtists.collectWhileShown()
+    val albumShelves by viewModel.albumShelves.collectWhileShown()
+    val albumLoading by viewModel.albumLoading.collectWhileShown()
+    val recentAlbums by viewModel.recentAlbums.collectWhileShown()
 
     val allLocalItems by viewModel.allLocalItems.collectWhileShown()
     val allYtItems by viewModel.allYtItems.collectWhileShown()
@@ -879,7 +887,10 @@ fun HomeScreen(
                     chips = listOf(
                         HomeFeedMode.ALL to stringResource(R.string.filter_all),
                         HomeFeedMode.MUSIC to stringResource(R.string.filter_music),
+                        HomeFeedMode.VIDEOS to stringResource(R.string.filter_videos),
                         HomeFeedMode.PODCASTS to stringResource(R.string.filter_podcasts),
+                        HomeFeedMode.ARTISTS to stringResource(R.string.filter_artists),
+                        HomeFeedMode.ALBUMS to stringResource(R.string.filter_albums),
                     ),
                     currentValue = homeFeedMode,
                     onValueUpdate = { mode ->
@@ -992,7 +1003,7 @@ fun HomeScreen(
             //
             // The YouTube source does fall back to the local list, because YouTube sends no shelf
             // at all while signed out.
-            if (homeFeedMode != HomeFeedMode.PODCASTS) {
+            if (homeFeedMode == HomeFeedMode.ALL || homeFeedMode == HomeFeedMode.MUSIC) {
             val ytPicks = if (Unreleased.KEPT_QUICK_PICKS) fill?.yt else ytQuickPicks?.takeIf { ytShelfShown }
             val localPicks = if (Unreleased.KEPT_QUICK_PICKS) fill?.local.orEmpty() else quickPicks.orEmpty()
 
@@ -1533,7 +1544,84 @@ fun HomeScreen(
                     }
                 }
             }
-            } // end if (homeFeedMode != HomeFeedMode.PODCASTS)
+            } // end if (homeFeedMode == ALL || MUSIC)
+
+            fun renderModeShelves(
+                modeKey: String,
+                shelves: List<com.zionhuang.innertube.pages.HomePage.Section>,
+                loading: Boolean,
+            ) {
+                shelves.forEachIndexed { sIndex, section ->
+                    item(key = "${modeKey}_title:$sIndex", contentType = HOME_TITLE) {
+                        NavigationTitle(
+                            title = section.title,
+                            label = section.label,
+                            modifier = Modifier.animateItem()
+                        )
+                    }
+                    item(key = "${modeKey}_row:$sIndex", contentType = HOME_ROW) {
+                        LazyRow(
+                            contentPadding = WindowInsets.systemBars
+                                .only(WindowInsetsSides.Horizontal)
+                                .asPaddingValues(),
+                            modifier = Modifier.animateItem()
+                        ) {
+                            itemsIndexed(
+                                section.items,
+                                key = { i, item -> "$modeKey:$sIndex:$i:${item.id}" },
+                                contentType = { _, item -> ytKind(item) }
+                            ) { _, item ->
+                                ytGridItem(item)
+                            }
+                        }
+                    }
+                }
+                if (loading && shelves.isEmpty()) {
+                    item(key = "${modeKey}_loading", contentType = HOME_SHIMMER) {
+                        ShimmerHost(modifier = Modifier.animateItem()) {
+                            TextPlaceholder(
+                                height = 36.dp,
+                                modifier = Modifier
+                                    .padding(12.dp)
+                                    .width(220.dp),
+                            )
+                            LazyRow {
+                                items(4) { GridItemPlaceHolder() }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (homeFeedMode == HomeFeedMode.VIDEOS) {
+                val homeVideos = homePage?.sections
+                    ?.flatMap { it.items }
+                    ?.filterIsInstance<SongItem>()
+                    ?.filter { it.isVideoSong }
+                    ?.distinctBy { it.id }
+                    .orEmpty()
+                if (homeVideos.isNotEmpty()) {
+                    item(key = "home_videos_title", contentType = HOME_TITLE) {
+                        NavigationTitle(
+                            title = stringResource(R.string.filter_videos),
+                            modifier = Modifier.animateItem()
+                        )
+                    }
+                    item(key = "home_videos_row", contentType = HOME_ROW) {
+                        LazyRow(
+                            contentPadding = WindowInsets.systemBars
+                                .only(WindowInsetsSides.Horizontal)
+                                .asPaddingValues(),
+                            modifier = Modifier.animateItem()
+                        ) {
+                            itemsIndexed(homeVideos, key = { i, item -> "hv:$i:${item.id}" }, contentType = { _, item -> ytKind(item) }) { _, item ->
+                                ytGridItem(item)
+                            }
+                        }
+                    }
+                }
+                renderModeShelves("video", videoShelves, videoLoading)
+            }
 
             if (homeFeedMode == HomeFeedMode.PODCASTS || homeFeedMode == HomeFeedMode.ALL) {
                 if (homeFeedMode == HomeFeedMode.PODCASTS && recentPodcasts.isNotEmpty()) {
@@ -1556,55 +1644,62 @@ fun HomeScreen(
                         }
                     }
                 }
+                renderModeShelves(
+                    modeKey = "pod",
+                    shelves = podcastShelves,
+                    loading = homeFeedMode == HomeFeedMode.PODCASTS && podcastLoading,
+                )
+            }
 
-                podcastShelves.forEachIndexed { pIndex, section ->
-                    item(key = "podcast_title:$pIndex", contentType = HOME_TITLE) {
+            if (homeFeedMode == HomeFeedMode.ARTISTS) {
+                if (recentArtists.isNotEmpty()) {
+                    item(key = "recent_artists_title", contentType = HOME_TITLE) {
                         NavigationTitle(
-                            title = section.title,
-                            label = section.label,
+                            title = stringResource(R.string.chip_lean_artist),
                             modifier = Modifier.animateItem()
                         )
                     }
-                    item(key = "podcast_row:$pIndex", contentType = HOME_ROW) {
+                    item(key = "recent_artists_row", contentType = HOME_ROW) {
                         LazyRow(
                             contentPadding = WindowInsets.systemBars
                                 .only(WindowInsetsSides.Horizontal)
                                 .asPaddingValues(),
                             modifier = Modifier.animateItem()
                         ) {
-                            itemsIndexed(
-                                section.items,
-                                key = { i, item -> "pod:$pIndex:$i:${item.id}" },
-                                contentType = { _, item -> ytKind(item) }
-                            ) { _, item ->
-                                ytGridItem(item)
+                            items(recentArtists, key = { "ra:${it.id}" }) { artist ->
+                                localGridItem(artist, stringResource(R.string.filter_artists))
                             }
                         }
                     }
                 }
-
-                if (homeFeedMode == HomeFeedMode.PODCASTS && podcastLoading && podcastShelves.isEmpty()) {
-                    item(key = "podcast_loading", contentType = HOME_SHIMMER) {
-                        ShimmerHost(
-                            modifier = Modifier.animateItem()
-                        ) {
-                            TextPlaceholder(
-                                height = 36.dp,
-                                modifier = Modifier
-                                    .padding(12.dp)
-                                    .width(220.dp),
-                            )
-                            LazyRow {
-                                items(4) {
-                                    GridItemPlaceHolder()
-                                }
-                            }
-                        }
-                    }
-                }
+                renderModeShelves("artist", artistShelves, artistLoading)
             }
 
-            if (isLoading && homeFeedMode != HomeFeedMode.PODCASTS) {
+            if (homeFeedMode == HomeFeedMode.ALBUMS) {
+                if (recentAlbums.isNotEmpty()) {
+                    item(key = "recent_albums_title", contentType = HOME_TITLE) {
+                        NavigationTitle(
+                            title = stringResource(R.string.filter_albums),
+                            modifier = Modifier.animateItem()
+                        )
+                    }
+                    item(key = "recent_albums_row", contentType = HOME_ROW) {
+                        LazyRow(
+                            contentPadding = WindowInsets.systemBars
+                                .only(WindowInsetsSides.Horizontal)
+                                .asPaddingValues(),
+                            modifier = Modifier.animateItem()
+                        ) {
+                            items(recentAlbums, key = { "ral:${it.id}" }) { album ->
+                                localGridItem(album, stringResource(R.string.filter_albums))
+                            }
+                        }
+                    }
+                }
+                renderModeShelves("album", albumShelves, albumLoading)
+            }
+
+            if (isLoading && (homeFeedMode == HomeFeedMode.ALL || homeFeedMode == HomeFeedMode.MUSIC)) {
                 item(key = "loading", contentType = HOME_SHIMMER) {
                     ShimmerHost(
                         modifier = Modifier.animateItem()
