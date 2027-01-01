@@ -191,6 +191,7 @@ fun SocialProfileDetailSheet(
 
     var zoomAvatar by remember { mutableStateOf(false) }
     var uploadingAvatar by remember { mutableStateOf(false) }
+    var pendingAvatarUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var playedQueueSong by remember { mutableStateOf(false) }
     var replayTrigger by remember(profile.id) { mutableIntStateOf(0) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -206,17 +207,28 @@ fun SocialProfileDetailSheet(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri == null || uploadingAvatar) return@rememberLauncherForActivityResult
-        scope.launch {
-            uploadingAvatar = true
-            val url = CloudinaryUploader.uploadImage(context, uri, maxDimension = 512, quality = 85).getOrNull()
-            if (url != null) {
-                SocialRepository.saveProfile(profile.username, profile.displayName, url)
-                    .onSuccess { Toaster.show(context, R.string.social_profile_saved, Toast.LENGTH_SHORT) }
-            } else {
-                Toaster.show(context, R.string.social_upload_failed, Toast.LENGTH_SHORT)
-            }
-            uploadingAvatar = false
-        }
+        pendingAvatarUri = uri
+    }
+
+    pendingAvatarUri?.let { cropUri ->
+        AvatarCropDialog(
+            uri = cropUri,
+            onDismiss = { pendingAvatarUri = null },
+            onConfirm = { croppedBytes ->
+                pendingAvatarUri = null
+                scope.launch {
+                    uploadingAvatar = true
+                    val url = CloudinaryUploader.uploadImageBytes(croppedBytes).getOrNull()
+                    if (url != null) {
+                        SocialRepository.saveProfile(profile.username, profile.displayName, url)
+                            .onSuccess { Toaster.show(context, R.string.social_profile_saved, Toast.LENGTH_SHORT) }
+                    } else {
+                        Toaster.show(context, R.string.social_upload_failed, Toast.LENGTH_SHORT)
+                    }
+                    uploadingAvatar = false
+                }
+            },
+        )
     }
 
     val topSong = profile.favoriteSongs.firstOrNull() ?: profile.currentSongId

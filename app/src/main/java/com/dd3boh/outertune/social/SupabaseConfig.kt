@@ -164,6 +164,7 @@ data class DirectMessage(
     @SerialName("song_artwork") val songArtwork: String? = null,
     @SerialName("room_code") val roomCode: String? = null,
     @SerialName("image_url") val imageUrl: String? = null,
+    @SerialName("delivered_at") val deliveredAt: String? = null,
     @SerialName("read_at") val readAt: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
 )

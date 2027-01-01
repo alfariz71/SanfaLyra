@@ -87,6 +87,33 @@ import kotlin.random.Random
  * Modified from [ViMusic](https://github.com/vfsfitvnm/ViMusic)
  */
 object YouTube {
+    const val SHELF_PODCAST_MYSTERY = "__shelf_podcast_mystery__"
+    const val SHELF_PODCAST_POPULAR = "__shelf_podcast_popular__"
+    const val SHELF_PODCAST_COMEDY = "__shelf_podcast_comedy__"
+
+    const val SHELF_VIDEO_FOR_YOU = "__shelf_video_for_you__"
+    const val SHELF_VIDEO_OFFICIAL = "__shelf_video_official__"
+    const val SHELF_VIDEO_LIVE = "__shelf_video_live__"
+    const val SHELF_VIDEO_TRENDING = "__shelf_video_trending__"
+
+    const val SHELF_ARTIST_RELATED = "__shelf_artist_related__"
+    const val SHELF_ARTIST_POPULAR = "__shelf_artist_popular__"
+    const val SHELF_ARTIST_INDIE = "__shelf_artist_indie__"
+    const val SHELF_ARTIST_BANDS = "__shelf_artist_bands__"
+
+    const val SHELF_ALBUM_FOR_YOU = "__shelf_album_for_you__"
+    const val SHELF_ALBUM_POPULAR = "__shelf_album_popular__"
+    const val SHELF_ALBUM_INDIE = "__shelf_album_indie__"
+    const val SHELF_ALBUM_NEW_RELEASES = "__shelf_album_new_releases__"
+
+    const val LABEL_VIDEOS = "__label_videos__"
+    const val LABEL_PODCASTS = "__label_podcasts__"
+    const val LABEL_ARTISTS = "__label_artists__"
+    const val LABEL_ALBUMS = "__label_albums__"
+
+    const val SHELF_YOUTUBE_CHANNELS = "__shelf_youtube_channels__"
+    const val SHELF_YOUTUBE_VIDEOS = "__shelf_youtube_videos__"
+
     private val innerTube = InnerTube()
 
     var locale: YouTubeLocale
@@ -264,6 +291,7 @@ object YouTube {
     suspend fun search(query: String, filter: SearchFilter, anonymous: Boolean = false): Result<SearchResult> = runCatchingCancellable {
         when (filter) {
             SearchFilter.FILTER_PODCAST -> return@runCatchingCancellable searchWebPodcasts(query).getOrThrow()
+            SearchFilter.FILTER_YOUTUBE -> return@runCatchingCancellable searchWeb(query, params = null).getOrThrow()
             SearchFilter.FILTER_WEB_VIDEO -> return@runCatchingCancellable searchWeb(query, params = "EgIQAQ==").getOrThrow()
             SearchFilter.FILTER_CHANNEL -> return@runCatchingCancellable searchWeb(query, params = "EgIQAg==").getOrThrow()
             SearchFilter.FILTER_VIDEO -> {
@@ -401,29 +429,49 @@ object YouTube {
         }
     }
 
-    suspend fun homePodcastShelves(): Result<List<HomePage.Section>> =
-        homeSearchShelves(
-            label = "Podcasts",
-            queries = listOf(
-                "Podcast Horor & Misteri Indonesia" to "Podcast Horor & Misteri",
-                "Podcast Indonesia Populer" to "Podcast Populer Indonesia",
-                "Podcast Komedi & Cerita Indonesia" to "Komedi & Talkshow",
-            ),
+    private fun isIndonesianMarket(): Boolean =
+        locale.gl.equals("ID", ignoreCase = true) || locale.hl.startsWith("id", ignoreCase = true)
+
+    suspend fun homePodcastShelves(): Result<List<HomePage.Section>> {
+        val queries = if (isIndonesianMarket()) {
+            listOf(
+                "Podcast Horor & Misteri Indonesia" to SHELF_PODCAST_MYSTERY,
+                "Podcast Indonesia Populer" to SHELF_PODCAST_POPULAR,
+                "Podcast Komedi & Cerita Indonesia" to SHELF_PODCAST_COMEDY,
+            )
+        } else {
+            listOf(
+                "Mystery horror storytelling podcast" to SHELF_PODCAST_MYSTERY,
+                "Popular podcasts" to SHELF_PODCAST_POPULAR,
+                "Comedy talk show podcast" to SHELF_PODCAST_COMEDY,
+            )
+        }
+        return homeSearchShelves(
+            label = LABEL_PODCASTS,
+            queries = queries,
             filter = SearchFilter.FILTER_PODCAST,
         )
+    }
 
     suspend fun homeVideoShelves(seedArtists: List<String> = emptyList()): Result<List<HomePage.Section>> {
         val topSeed = seedArtists.firstOrNull()?.takeIf { it.isNotBlank() }
         val secondSeed = seedArtists.getOrNull(1)?.takeIf { it.isNotBlank() }
+        val idMarket = isIndonesianMarket()
         val queries = buildList {
-            if (topSeed != null) add("$topSeed official music video" to "Music Video Untukmu")
-            else add("Official Music Video Indonesia Populer" to "Official Music Video")
-            if (secondSeed != null) add("$secondSeed live performance" to "Live Performance")
-            else add("Live Performance Musik Indonesia" to "Live Performance")
-            add("Video Klip Musik Trending Indonesia" to "Trending Music Videos")
+            if (topSeed != null) add("$topSeed official music video" to SHELF_VIDEO_FOR_YOU)
+            else add(
+                (if (idMarket) "Official Music Video Indonesia Populer" else "Official Music Video") to SHELF_VIDEO_OFFICIAL
+            )
+            if (secondSeed != null) add("$secondSeed live performance" to SHELF_VIDEO_LIVE)
+            else add(
+                (if (idMarket) "Live Performance Musik Indonesia" else "Live music performance") to SHELF_VIDEO_LIVE
+            )
+            add(
+                (if (idMarket) "Video Klip Musik Trending Indonesia" else "Trending music videos") to SHELF_VIDEO_TRENDING
+            )
         }
         return homeSearchShelves(
-            label = "Videos",
+            label = LABEL_VIDEOS,
             queries = queries,
             filter = SearchFilter.FILTER_VIDEO,
             itemFilter = { it is SongItem },
@@ -432,14 +480,17 @@ object YouTube {
 
     suspend fun homeArtistShelves(seedArtists: List<String> = emptyList()): Result<List<HomePage.Section>> {
         val topSeed = seedArtists.firstOrNull()?.takeIf { it.isNotBlank() }
+        val idMarket = isIndonesianMarket()
         val queries = buildList {
-            if (topSeed != null) add(topSeed to "Artis & Channel Terkait")
-            else add("Penyanyi Pop Indonesia" to "Artis Populer")
-            add("Musisi Indie Indonesia" to "Indie & Alternatif")
-            add("Band Pop Rock Indonesia" to "Band & Musisi")
+            if (topSeed != null) add(topSeed to SHELF_ARTIST_RELATED)
+            else add(
+                (if (idMarket) "Penyanyi Pop Indonesia" else "Popular pop artists") to SHELF_ARTIST_POPULAR
+            )
+            add((if (idMarket) "Musisi Indie Indonesia" else "Indie alternative artists") to SHELF_ARTIST_INDIE)
+            add((if (idMarket) "Band Pop Rock Indonesia" else "Pop rock bands") to SHELF_ARTIST_BANDS)
         }
         return homeSearchShelves(
-            label = "Artists",
+            label = LABEL_ARTISTS,
             queries = queries,
             filter = SearchFilter.FILTER_ARTIST,
             itemFilter = { it is ArtistItem },
@@ -448,17 +499,20 @@ object YouTube {
 
     suspend fun homeAlbumShelves(seedArtists: List<String> = emptyList()): Result<List<HomePage.Section>> {
         val topSeed = seedArtists.firstOrNull()?.takeIf { it.isNotBlank() }
+        val idMarket = isIndonesianMarket()
         val queries = buildList {
-            if (topSeed != null) add("$topSeed album" to "Album Pilihan Untukmu")
-            else add("Album Pop Indonesia Terbaik" to "Album Populer")
-            add("Album Indie Indonesia" to "Rekomendasi Album")
+            if (topSeed != null) add("$topSeed album" to SHELF_ALBUM_FOR_YOU)
+            else add(
+                (if (idMarket) "Album Pop Indonesia Terbaik" else "Best pop albums") to SHELF_ALBUM_POPULAR
+            )
+            add((if (idMarket) "Album Indie Indonesia" else "Indie albums") to SHELF_ALBUM_INDIE)
         }
         return runCatchingCancellable {
             coroutineScope {
                 val exploreDeferred = async { runCatching { explore().getOrThrow() }.getOrNull() }
                 val searchedDeferred = async {
                     homeSearchShelves(
-                        label = "Albums",
+                        label = LABEL_ALBUMS,
                         queries = queries,
                         filter = SearchFilter.FILTER_ALBUM,
                         itemFilter = { it is AlbumItem },
@@ -468,8 +522,8 @@ object YouTube {
                 val sections = mutableListOf<HomePage.Section>()
                 if (newReleases.isNotEmpty()) {
                     sections += HomePage.Section(
-                        title = "New Releases",
-                        label = "Albums",
+                        title = SHELF_ALBUM_NEW_RELEASES,
+                        label = LABEL_ALBUMS,
                         thumbnail = null,
                         endpoint = null,
                         items = newReleases,
@@ -1601,11 +1655,15 @@ object YouTube {
             val FILTER_FEATURED_PLAYLIST = SearchFilter("EgeKAQQoADgBagwQDhAKEAMQBRAJEAQ%3D")
             val FILTER_COMMUNITY_PLAYLIST = SearchFilter("EgeKAQQoAEABagoQAxAEEAoQCRAF")
             val FILTER_PODCAST = SearchFilter("sanfa_web_podcast")
+            val FILTER_YOUTUBE = SearchFilter("sanfa_web_youtube")
             val FILTER_WEB_VIDEO = SearchFilter("sanfa_web_video")
             val FILTER_CHANNEL = SearchFilter("sanfa_web_channel")
 
             fun isWebFilter(filter: SearchFilter?): Boolean =
-                filter == FILTER_PODCAST || filter == FILTER_WEB_VIDEO || filter == FILTER_CHANNEL
+                filter == FILTER_PODCAST ||
+                    filter == FILTER_YOUTUBE ||
+                    filter == FILTER_WEB_VIDEO ||
+                    filter == FILTER_CHANNEL
         }
     }
 

@@ -657,6 +657,7 @@ private fun ChatBubble(
                                 ) {
                                     MessageStatusFooter(
                                         createdAt = message.createdAt,
+                                        deliveredAt = message.deliveredAt,
                                         readAt = message.readAt,
                                         mine = mine,
                                         tintColor = Color.White,
@@ -674,6 +675,7 @@ private fun ChatBubble(
                                 Box(modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
                                     MessageStatusFooter(
                                         createdAt = message.createdAt,
+                                        deliveredAt = message.deliveredAt,
                                         readAt = message.readAt,
                                         mine = mine,
                                         tintColor = bubbleContent,
@@ -692,6 +694,7 @@ private fun ChatBubble(
                     artist = message.songArtist,
                     artwork = message.songArtwork,
                     createdAt = message.createdAt,
+                    deliveredAt = message.deliveredAt,
                     readAt = message.readAt,
                     mine = mine,
                     onPlay = { onPlaySong(message.songId) },
@@ -731,6 +734,7 @@ private fun ChatBubble(
                         Box(modifier = Modifier.fillMaxWidth()) {
                             MessageStatusFooter(
                                 createdAt = message.createdAt,
+                                deliveredAt = message.deliveredAt,
                                 readAt = message.readAt,
                                 mine = mine,
                                 tintColor = Color.White,
@@ -762,6 +766,7 @@ private fun ChatBubble(
                         Box(modifier = Modifier.align(Alignment.End).padding(top = 2.dp)) {
                             MessageStatusFooter(
                                 createdAt = message.createdAt,
+                                deliveredAt = message.deliveredAt,
                                 readAt = message.readAt,
                                 mine = mine,
                                 tintColor = contentColor,
@@ -777,6 +782,7 @@ private fun ChatBubble(
 @Composable
 private fun MessageStatusFooter(
     createdAt: String?,
+    deliveredAt: String?,
     readAt: String?,
     mine: Boolean,
     tintColor: Color,
@@ -784,6 +790,7 @@ private fun MessageStatusFooter(
 ) {
     val timeText = remember(createdAt) { formatMessageClock(createdAt) }
     val isRead = !readAt.isNullOrBlank()
+    val isDelivered = isRead || !deliveredAt.isNullOrBlank()
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -798,7 +805,7 @@ private fun MessageStatusFooter(
         }
         if (mine) {
             Icon(
-                imageVector = if (isRead) Icons.Rounded.DoneAll else Icons.Rounded.Done,
+                imageVector = if (isDelivered) Icons.Rounded.DoneAll else Icons.Rounded.Done,
                 contentDescription = null,
                 tint = if (isRead) ReadReceiptBlue else tintColor.copy(alpha = 0.60f),
                 modifier = Modifier.size(14.dp),
@@ -826,6 +833,7 @@ private fun RichMusicBubbleCard(
     artist: String?,
     artwork: String?,
     createdAt: String?,
+    deliveredAt: String?,
     readAt: String?,
     mine: Boolean,
     onPlay: () -> Unit,
@@ -919,6 +927,7 @@ private fun RichMusicBubbleCard(
             Box(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
                 MessageStatusFooter(
                     createdAt = createdAt,
+                    deliveredAt = deliveredAt,
                     readAt = readAt,
                     mine = mine,
                     tintColor = Color.White,

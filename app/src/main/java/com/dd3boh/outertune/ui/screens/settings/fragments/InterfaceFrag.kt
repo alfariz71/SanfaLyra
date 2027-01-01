@@ -391,7 +391,6 @@ fun ColumnScope.TabArrangementFrag() {
                                             LibraryFilter.ARTISTS -> stringResource(R.string.artists)
                                             LibraryFilter.PLAYLISTS -> stringResource(R.string.playlists)
                                             LibraryFilter.SONGS -> stringResource(R.string.songs)
-                                            LibraryFilter.FOLDERS -> stringResource(R.string.folders)
                                             LibraryFilter.CACHED -> stringResource(R.string.filter_cached)
                                             else -> {
                                                 // TODO: Do we even need this?

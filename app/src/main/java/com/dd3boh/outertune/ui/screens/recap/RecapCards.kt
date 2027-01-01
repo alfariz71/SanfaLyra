@@ -12,9 +12,11 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
@@ -33,6 +35,8 @@ import androidx.core.content.FileProvider
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withRotation
 import androidx.core.graphics.withTranslation
+import coil3.annotation.ExperimentalCoilApi
+import coil3.imageLoader
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.recap.RecapPlaylist
 import com.dd3boh.outertune.recap.RecapShown
@@ -314,48 +318,148 @@ object RecapCards {
     }
 
     /**
-     * The year's own cover for its playlist (RecapPlaylist), square, from the year card's art: its
-     * blue paper and cut-paper shapes with the year big on a lemon strip, as the first slide has it,
-     * crooked, with its hard shadow, and the app's mark under it. Nothing of the listener's: no song,
-     * no number. Drawn at the card's size, so that paper and grain are what they are on the card.
+     * SanfaLyra Dark Liquid Glass cover for the year's Recap playlist ([RecapPlaylist]): obsidian
+     * glass surface, layered slate shapes with subtle frosted rims, smoked-glass year badge, and
+     * the SanfaLyra mark beneath it.
      */
+    @OptIn(ExperimentalCoilApi::class)
     fun cover(context: Context, year: Int): Bitmap {
         val card = createBitmap(COVER_PX, COVER_PX)
         val canvas = Canvas(card)
-        paper(canvas, RecapInk.Blue)
-        shape(canvas, Paper.BURST, 950f, 120f, 620f, 0f, listOf(RecapInk.Lemon, RecapInk.Orange))
-        shape(canvas, Paper.BLOB2, 70f, 990f, 540f, 30f, listOf(RecapInk.Pink))
-        shape(canvas, Paper.CIRCLE, 990f, 930f, 290f, 0f, listOf(RecapInk.Mint))
-        shape(canvas, Paper.TRI, 140f, 150f, 200f, -18f, listOf(RecapInk.Sky))
-        // The year: as large as lets its strip stand 900 px across.
-        val paint = text(100f, RecapInk.Ink, 900, display = true)
+        val side = COVER_PX.toFloat()
+
+        // Deep obsidian Liquid Glass backdrop + top-left cool specular glow + subtle grain.
+        canvas.drawRect(
+            0f,
+            0f,
+            side,
+            side,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, 0f, side, side,
+                    intArrayOf(0xFF0B0E14.toInt(), 0xFF151C2B.toInt(), 0xFF0B0D12.toInt()),
+                    floatArrayOf(0f, 0.55f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+            },
+        )
+        canvas.drawRect(
+            0f,
+            0f,
+            side,
+            side,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(
+                    side * 0.24f, side * 0.2f, side * 0.78f,
+                    intArrayOf(0x52314266.toInt(), 0x181D273B.toInt(), 0x00000000),
+                    floatArrayOf(0f, 0.5f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+            },
+        )
+        canvas.drawRect(0f, 0f, side, side, Paint().apply { shader = PaperGrain.shader(1.6f) })
+
+        // Layered smoked-glass organic silhouettes (matching Dark Liquid Glass slides).
+        shape(
+            canvas,
+            Paper.BURST,
+            930f,
+            130f,
+            600f,
+            0f,
+            listOf(Color(0xFF1D2435), Color(0xFF283249)),
+        )
+        shape(
+            canvas,
+            Paper.BLOB2,
+            90f,
+            970f,
+            520f,
+            26f,
+            listOf(Color(0xFF192030)),
+        )
+        shape(
+            canvas,
+            Paper.CIRCLE,
+            970f,
+            920f,
+            270f,
+            0f,
+            listOf(Color(0xFF222A3D)),
+        )
+        shape(
+            canvas,
+            Paper.TRI,
+            150f,
+            165f,
+            185f,
+            -18f,
+            listOf(Color(0xFF2C364E)),
+        )
+
+        // Year inside a frosted glass pill, centered in the upper-middle.
+        val paint = text(100f, Color(0xFFF3F5FA), 900, display = true)
         val unit = paint.measureText(year.toString()) / 100f
-        val size = (900f / (unit + 0.26f)).coerceAtMost(560f)
+        val size = (860f / (unit + 0.26f)).coerceAtMost(520f)
         paint.textSize = size
         val bounds = Rect()
         paint.getTextBounds(year.toString(), 0, year.toString().length, bounds)
-        val padX = size * 0.13f
+        val padX = size * 0.14f
         val padY = size * 0.12f
         val width = paint.measureText(year.toString()) + 2 * padX
         val height = bounds.height() + 2 * padY
-        val cx = COVER_PX / 2f
-        val cy = 520f
+        val cx = side / 2f
+        val cy = 510f
         val strip = RectF(cx - width / 2, cy - height / 2, cx + width / 2, cy + height / 2)
-        val radius = size * 0.11f
+        val radius = size * 0.14f
         canvas.withRotation(-3f, cx, cy) {
-            // Its shadow, hard, a little to the lower right as the slide's strip has it.
-            drawRoundRect(RectF(strip).apply { offset(size * 0.065f, size * 0.087f) }, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = RecapInk.Ink.copy(alpha = 0.28f).int() })
-            drawRoundRect(strip, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = RecapInk.Lemon.int() })
-            drawRoundRect(strip, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = PaperGrain.shader(2.2f) })
+            drawRoundRect(
+                RectF(strip).apply { offset(0f, size * 0.055f) },
+                radius,
+                radius,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = 0x7004060B
+                    setShadowLayer(44f, 0f, 18f, 0xA8030509.toInt())
+                },
+            )
+            drawRoundRect(
+                strip,
+                radius,
+                radius,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        strip.left, strip.top, strip.right, strip.bottom,
+                        intArrayOf(0x3DFFFFFF, 0x1EFFFFFF, 0x29CAD7F2),
+                        floatArrayOf(0f, 0.52f, 1f),
+                        Shader.TileMode.CLAMP,
+                    )
+                },
+            )
+            drawRoundRect(
+                strip,
+                radius,
+                radius,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 3f
+                    color = 0x70F3F5FA
+                },
+            )
             drawText(year.toString(), strip.left + padX - bounds.left, cy + bounds.height() / 2f - bounds.bottom, paint)
         }
-        // The mark, as the cards have it, under the strip.
+
+        // SanfaLyra dark slate circular badge beneath the frosted pill.
         val icon = 132f
         val mx = cx
-        val my = 930f
+        val my = 915f
         canvas.drawCircle(mx, my, icon / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = RecapRed.int()
-            setShadowLayer(24f, 0f, 14f, RecapInk.Shade.copy(alpha = 0.3f).int())
+            setShadowLayer(28f, 0f, 12f, 0x9904060B.toInt())
+        })
+        canvas.drawCircle(mx, my, icon / 2 - 1.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3f
+            color = 0x4DF3F5FA
         })
         ContextCompat.getDrawable(context, R.drawable.launcher_foreground)?.mutate()?.let {
             it.setBounds((mx - icon / 2).toInt(), (my - icon / 2).toInt(), (mx + icon / 2).toInt(), (my + icon / 2).toInt())
@@ -370,6 +474,7 @@ object RecapCards {
      * put in the playlist as its picture, or null where it could not be drawn or written: the
      * playlist is saved all the same and shows its first song's.
      */
+    @OptIn(ExperimentalCoilApi::class)
     fun saveCover(context: Context, year: Int): String? {
         return runCatching {
             val folder = File(context.filesDir, COVER_FOLDER).apply { mkdirs() }
@@ -383,8 +488,29 @@ object RecapCards {
             }
             // Whole or not there: the playlist never points at half a picture.
             check(part.renameTo(file)) { "the cover could not be put in place" }
-            android.net.Uri.fromFile(file).toString()
+            val uri = android.net.Uri.fromFile(file).toString()
+            runCatching {
+                val loader = context.imageLoader
+                loader.memoryCache?.remove(coil3.memory.MemoryCache.Key(uri))
+                loader.diskCache?.remove(uri)
+            }
+            uri
         }.onFailure { Log.w(TAG, "Could not make the playlist's cover", it) }.getOrNull()
+    }
+
+    /** Replaces pre-Liquid-Glass Recap playlist covers already saved on disk once. */
+    fun refreshSavedCoversIfNeeded(context: Context) {
+        val folder = File(context.filesDir, COVER_FOLDER)
+        if (!folder.isDirectory) return
+        val sentinel = File(folder, ".lg-cover-v1")
+        if (sentinel.exists()) return
+        val files = folder.listFiles().orEmpty()
+        files.forEach { file ->
+            val match = Regex("""^recap-playlist-(\d{4})\.jpg$""").matchEntire(file.name) ?: return@forEach
+            val year = match.groupValues[1].toIntOrNull() ?: return@forEach
+            saveCover(context, year)
+        }
+        runCatching { sentinel.writeText("1") }
     }
 
     /**

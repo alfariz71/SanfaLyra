@@ -69,13 +69,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Casino
-import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.runtime.collectAsState
-import com.dd3boh.outertune.social.SocialRepository
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
@@ -163,6 +160,7 @@ import com.dd3boh.outertune.ui.component.items.YouTubeGridItem
 import com.dd3boh.outertune.ui.component.items.YouTubeListItem
 import com.dd3boh.outertune.ui.component.shimmer.GridItemPlaceHolder
 import com.valentinilk.shimmer.shimmer
+import com.zionhuang.innertube.YouTube
 import com.dd3boh.outertune.ui.component.shimmer.ListItemPlaceHolder
 import com.dd3boh.outertune.ui.component.shimmer.ShimmerHost
 import com.dd3boh.outertune.ui.component.shimmer.TextPlaceholder
@@ -796,7 +794,6 @@ fun HomeScreen(
 
         ScrollToTopManager(navController, lazylistState)
         val tilesBeside = LocalLandscape.current.active
-        val unreadSocial by SocialRepository.totalBadgeCount.collectAsState()
         LazyColumn(
             state = lazylistState,
             contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
@@ -835,19 +832,6 @@ fun HomeScreen(
                         titleSize = titleSize,
                     )
 
-                    if (localLibEnable) {
-                        NavigationTile(
-                            title = stringResource(R.string.scanner_local_title),
-                            icon = Icons.Rounded.SdCard,
-                            onClick = {
-                                navController.navigate("settings/local")
-                            },
-                            modifier = tile,
-                            beside = tilesBeside,
-                            titleSize = titleSize,
-                        )
-                    }
-
                     NavigationTile(
                         title = stringResource(R.string.account),
                         icon = Icons.Rounded.Person,
@@ -857,16 +841,6 @@ fun HomeScreen(
                         modifier = tile,
                         beside = tilesBeside,
                         titleSize = titleSize,
-                    )
-
-                    NavigationTile(
-                        title = stringResource(R.string.social_friends_title),
-                        icon = Icons.Rounded.Forum,
-                        onClick = { navController.navigate("friends") },
-                        modifier = tile,
-                        beside = tilesBeside,
-                        titleSize = titleSize,
-                        badgeCount = unreadSocial,
                     )
 
                     if (togetherAvailable) {
@@ -886,7 +860,7 @@ fun HomeScreen(
                 ChipsRow(
                     chips = listOf(
                         HomeFeedMode.ALL to stringResource(R.string.filter_all),
-                        HomeFeedMode.MUSIC to stringResource(R.string.filter_music),
+                        HomeFeedMode.SONGS to stringResource(R.string.filter_songs),
                         HomeFeedMode.VIDEOS to stringResource(R.string.filter_videos),
                         HomeFeedMode.PODCASTS to stringResource(R.string.filter_podcasts),
                         HomeFeedMode.ARTISTS to stringResource(R.string.filter_artists),
@@ -1003,7 +977,7 @@ fun HomeScreen(
             //
             // The YouTube source does fall back to the local list, because YouTube sends no shelf
             // at all while signed out.
-            if (homeFeedMode == HomeFeedMode.ALL || homeFeedMode == HomeFeedMode.MUSIC) {
+            if (homeFeedMode == HomeFeedMode.ALL || homeFeedMode == HomeFeedMode.SONGS) {
             val ytPicks = if (Unreleased.KEPT_QUICK_PICKS) fill?.yt else ytQuickPicks?.takeIf { ytShelfShown }
             val localPicks = if (Unreleased.KEPT_QUICK_PICKS) fill?.local.orEmpty() else quickPicks.orEmpty()
 
@@ -1441,7 +1415,7 @@ fun HomeScreen(
 
             homePage?.sections
                 ?.filter { sec ->
-                    homeFeedMode != HomeFeedMode.MUSIC ||
+                    homeFeedMode != HomeFeedMode.SONGS ||
                         (!sec.title.contains("podcast", ignoreCase = true) &&
                             sec.items.none { item -> item is SongItem && item.isPodcastEpisode })
                 }
@@ -1544,7 +1518,34 @@ fun HomeScreen(
                     }
                 }
             }
-            } // end if (homeFeedMode == ALL || MUSIC)
+            } // end if (homeFeedMode == ALL || SONGS)
+
+            fun localizedShelfTitle(raw: String): Int? = when (raw) {
+                YouTube.SHELF_PODCAST_MYSTERY -> R.string.home_shelf_podcast_mystery
+                YouTube.SHELF_PODCAST_POPULAR -> R.string.home_shelf_podcast_popular
+                YouTube.SHELF_PODCAST_COMEDY -> R.string.home_shelf_podcast_comedy
+                YouTube.SHELF_VIDEO_FOR_YOU -> R.string.home_shelf_video_for_you
+                YouTube.SHELF_VIDEO_OFFICIAL -> R.string.home_shelf_video_official
+                YouTube.SHELF_VIDEO_LIVE -> R.string.home_shelf_video_live
+                YouTube.SHELF_VIDEO_TRENDING -> R.string.home_shelf_video_trending
+                YouTube.SHELF_ARTIST_RELATED -> R.string.home_shelf_artist_related
+                YouTube.SHELF_ARTIST_POPULAR -> R.string.home_shelf_artist_popular
+                YouTube.SHELF_ARTIST_INDIE -> R.string.home_shelf_artist_indie
+                YouTube.SHELF_ARTIST_BANDS -> R.string.home_shelf_artist_bands
+                YouTube.SHELF_ALBUM_FOR_YOU -> R.string.home_shelf_album_for_you
+                YouTube.SHELF_ALBUM_POPULAR -> R.string.home_shelf_album_popular
+                YouTube.SHELF_ALBUM_INDIE -> R.string.home_shelf_album_indie
+                YouTube.SHELF_ALBUM_NEW_RELEASES -> R.string.home_shelf_album_new_releases
+                else -> null
+            }
+
+            fun localizedShelfLabel(raw: String?): Int? = when (raw) {
+                YouTube.LABEL_VIDEOS -> R.string.filter_videos
+                YouTube.LABEL_PODCASTS -> R.string.filter_podcasts
+                YouTube.LABEL_ARTISTS -> R.string.filter_artists
+                YouTube.LABEL_ALBUMS -> R.string.filter_albums
+                else -> null
+            }
 
             fun renderModeShelves(
                 modeKey: String,
@@ -1553,9 +1554,11 @@ fun HomeScreen(
             ) {
                 shelves.forEachIndexed { sIndex, section ->
                     item(key = "${modeKey}_title:$sIndex", contentType = HOME_TITLE) {
+                        val titleRes = localizedShelfTitle(section.title)
+                        val labelRes = localizedShelfLabel(section.label)
                         NavigationTitle(
-                            title = section.title,
-                            label = section.label,
+                            title = titleRes?.let { stringResource(it) } ?: section.title,
+                            label = labelRes?.let { stringResource(it) } ?: section.label,
                             modifier = Modifier.animateItem()
                         )
                     }
@@ -1593,34 +1596,40 @@ fun HomeScreen(
                 }
             }
 
-            if (homeFeedMode == HomeFeedMode.VIDEOS) {
-                val homeVideos = homePage?.sections
-                    ?.flatMap { it.items }
-                    ?.filterIsInstance<SongItem>()
-                    ?.filter { it.isVideoSong }
-                    ?.distinctBy { it.id }
-                    .orEmpty()
-                if (homeVideos.isNotEmpty()) {
-                    item(key = "home_videos_title", contentType = HOME_TITLE) {
-                        NavigationTitle(
-                            title = stringResource(R.string.filter_videos),
-                            modifier = Modifier.animateItem()
-                        )
-                    }
-                    item(key = "home_videos_row", contentType = HOME_ROW) {
-                        LazyRow(
-                            contentPadding = WindowInsets.systemBars
-                                .only(WindowInsetsSides.Horizontal)
-                                .asPaddingValues(),
-                            modifier = Modifier.animateItem()
-                        ) {
-                            itemsIndexed(homeVideos, key = { i, item -> "hv:$i:${item.id}" }, contentType = { _, item -> ytKind(item) }) { _, item ->
-                                ytGridItem(item)
+            if (homeFeedMode == HomeFeedMode.VIDEOS || homeFeedMode == HomeFeedMode.ALL) {
+                if (homeFeedMode == HomeFeedMode.VIDEOS) {
+                    val homeVideos = homePage?.sections
+                        ?.flatMap { it.items }
+                        ?.filterIsInstance<SongItem>()
+                        ?.filter { it.isVideoSong }
+                        ?.distinctBy { it.id }
+                        .orEmpty()
+                    if (homeVideos.isNotEmpty()) {
+                        item(key = "home_videos_title", contentType = HOME_TITLE) {
+                            NavigationTitle(
+                                title = stringResource(R.string.filter_videos),
+                                modifier = Modifier.animateItem()
+                            )
+                        }
+                        item(key = "home_videos_row", contentType = HOME_ROW) {
+                            LazyRow(
+                                contentPadding = WindowInsets.systemBars
+                                    .only(WindowInsetsSides.Horizontal)
+                                    .asPaddingValues(),
+                                modifier = Modifier.animateItem()
+                            ) {
+                                itemsIndexed(homeVideos, key = { i, item -> "hv:$i:${item.id}" }, contentType = { _, item -> ytKind(item) }) { _, item ->
+                                    ytGridItem(item)
+                                }
                             }
                         }
                     }
                 }
-                renderModeShelves("video", videoShelves, videoLoading)
+                renderModeShelves(
+                    modeKey = "video",
+                    shelves = if (homeFeedMode == HomeFeedMode.ALL) videoShelves.take(2) else videoShelves,
+                    loading = homeFeedMode == HomeFeedMode.VIDEOS && videoLoading,
+                )
             }
 
             if (homeFeedMode == HomeFeedMode.PODCASTS || homeFeedMode == HomeFeedMode.ALL) {
@@ -1646,13 +1655,13 @@ fun HomeScreen(
                 }
                 renderModeShelves(
                     modeKey = "pod",
-                    shelves = podcastShelves,
+                    shelves = if (homeFeedMode == HomeFeedMode.ALL) podcastShelves.take(2) else podcastShelves,
                     loading = homeFeedMode == HomeFeedMode.PODCASTS && podcastLoading,
                 )
             }
 
-            if (homeFeedMode == HomeFeedMode.ARTISTS) {
-                if (recentArtists.isNotEmpty()) {
+            if (homeFeedMode == HomeFeedMode.ARTISTS || homeFeedMode == HomeFeedMode.ALL) {
+                if (homeFeedMode == HomeFeedMode.ARTISTS && recentArtists.isNotEmpty()) {
                     item(key = "recent_artists_title", contentType = HOME_TITLE) {
                         NavigationTitle(
                             title = stringResource(R.string.chip_lean_artist),
@@ -1672,11 +1681,15 @@ fun HomeScreen(
                         }
                     }
                 }
-                renderModeShelves("artist", artistShelves, artistLoading)
+                renderModeShelves(
+                    modeKey = "artist",
+                    shelves = if (homeFeedMode == HomeFeedMode.ALL) artistShelves.take(2) else artistShelves,
+                    loading = homeFeedMode == HomeFeedMode.ARTISTS && artistLoading,
+                )
             }
 
-            if (homeFeedMode == HomeFeedMode.ALBUMS) {
-                if (recentAlbums.isNotEmpty()) {
+            if (homeFeedMode == HomeFeedMode.ALBUMS || homeFeedMode == HomeFeedMode.ALL) {
+                if (homeFeedMode == HomeFeedMode.ALBUMS && recentAlbums.isNotEmpty()) {
                     item(key = "recent_albums_title", contentType = HOME_TITLE) {
                         NavigationTitle(
                             title = stringResource(R.string.filter_albums),
@@ -1696,10 +1709,14 @@ fun HomeScreen(
                         }
                     }
                 }
-                renderModeShelves("album", albumShelves, albumLoading)
+                renderModeShelves(
+                    modeKey = "album",
+                    shelves = if (homeFeedMode == HomeFeedMode.ALL) albumShelves.take(2) else albumShelves,
+                    loading = homeFeedMode == HomeFeedMode.ALBUMS && albumLoading,
+                )
             }
 
-            if (isLoading && (homeFeedMode == HomeFeedMode.ALL || homeFeedMode == HomeFeedMode.MUSIC)) {
+            if (isLoading && (homeFeedMode == HomeFeedMode.ALL || homeFeedMode == HomeFeedMode.SONGS)) {
                 item(key = "loading", contentType = HOME_SHIMMER) {
                     ShimmerHost(
                         modifier = Modifier.animateItem()

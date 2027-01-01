@@ -43,9 +43,10 @@ import java.io.File
 object SocialRepository {
     private const val TAG = "SocialRepository"
     private const val CACHE_FILE_NAME = "social_cache_v1.json"
+    private const val NOTIFIED_IDS_FILE_NAME = "social_notified_ids_v1.txt"
     private const val PRESENCE_HEARTBEAT_MS = 45_000L
     private const val SYNC_TICK_MS = 4_000L
-    private const val MAX_NOTIFIED_IDS = 200
+    private const val MAX_NOTIFIED_IDS = 500
 
     @Serializable
     private data class SocialLocalCache(
@@ -136,11 +137,9 @@ object SocialRepository {
         SocialChatNotice.registerActionReceiver(appContext)
 
         scope.launch {
+            loadNotifiedIds()
             loadLocalCache()
             observeRealtime()
-        }
-        scope.launch {
-            loadLocalCache()
             bootstrapSessionAndProfile()
         }
     }
@@ -346,6 +345,9 @@ object SocialRepository {
                         client.markConversationRead(otherId)
                     }
                 } else if (msg.receiverId == myId) {
+                    if (msg.deliveredAt.isNullOrBlank() && msg.id > 0L) {
+                        scope.launch { client.markMessagesDelivered(listOf(msg.id)) }
+                    }
                     val alreadyCounted = !markMessageIdNotified(msg.id)
                     if (!alreadyCounted) {
                         cachedUnreadBySender[msg.senderId] = (cachedUnreadBySender[msg.senderId] ?: 0) + 1
@@ -661,7 +663,9 @@ object SocialRepository {
         val changed = history.size != current.size ||
             history.lastOrNull()?.id != current.lastOrNull()?.id ||
             history.lastOrNull()?.readAt != current.lastOrNull()?.readAt ||
-            history.count { it.readAt != null } != current.count { it.readAt != null }
+            history.lastOrNull()?.deliveredAt != current.lastOrNull()?.deliveredAt ||
+            history.count { it.readAt != null } != current.count { it.readAt != null } ||
+            history.count { it.deliveredAt != null } != current.count { it.deliveredAt != null }
         if (changed) {
             _activeChatMessages.value = history
         }
@@ -903,9 +907,13 @@ object SocialRepository {
         val unreadMsgs = client.fetchUnreadMessages().getOrNull() ?: return
         val openFriend = _activeChatFriendId.value
         val bySender = mutableMapOf<String, Int>()
+        val undeliveredIds = mutableListOf<Long>()
         var hasNewNotification = false
 
         unreadMsgs.forEach { msg ->
+            if (msg.deliveredAt.isNullOrBlank() && msg.id > 0L) {
+                undeliveredIds += msg.id
+            }
             if (msg.senderId == openFriend) {
                 markMessageIdNotified(msg.id)
                 return@forEach
@@ -920,6 +928,10 @@ object SocialRepository {
             }
         }
 
+        if (undeliveredIds.isNotEmpty()) {
+            client.markMessagesDelivered(undeliveredIds)
+        }
+
         if (bySender != cachedUnreadBySender || hasNewNotification) {
             cachedUnreadBySender = bySender
             rebuildFriendLists(myId)
@@ -927,9 +939,37 @@ object SocialRepository {
         }
     }
 
+    private fun loadNotifiedIds() {
+        val file = File(appContext.filesDir, NOTIFIED_IDS_FILE_NAME)
+        if (!file.exists()) return
+        val ids = runCatching {
+            file.readText()
+                .split(',')
+                .mapNotNull { it.trim().toLongOrNull() }
+                .filter { it > 0L }
+                .takeLast(MAX_NOTIFIED_IDS)
+        }.getOrDefault(emptyList())
+        if (ids.isEmpty()) return
+        synchronized(notifiedMessageIds) {
+            notifiedMessageIds.addAll(ids)
+        }
+    }
+
+    private fun persistNotifiedIdsSnapshot(snapshot: List<Long>) {
+        runCatching {
+            val target = File(appContext.filesDir, NOTIFIED_IDS_FILE_NAME)
+            val tmp = File(appContext.filesDir, "$NOTIFIED_IDS_FILE_NAME.tmp")
+            tmp.writeText(snapshot.joinToString(","))
+            if (!tmp.renameTo(target)) {
+                target.writeText(tmp.readText())
+                tmp.delete()
+            }
+        }
+    }
+
     private fun markMessageIdNotified(id: Long): Boolean {
         if (id <= 0L) return true
-        synchronized(notifiedMessageIds) {
+        val snapshot = synchronized(notifiedMessageIds) {
             if (!notifiedMessageIds.add(id)) return false
             while (notifiedMessageIds.size > MAX_NOTIFIED_IDS) {
                 val it = notifiedMessageIds.iterator()
@@ -938,7 +978,9 @@ object SocialRepository {
                     it.remove()
                 }
             }
-            return true
+            notifiedMessageIds.toList()
         }
+        persistNotifiedIdsSnapshot(snapshot)
+        return true
     }
 }

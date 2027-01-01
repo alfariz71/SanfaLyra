@@ -282,4 +282,31 @@
     <string name="crash_report_copy">Salin</string>
     <string name="crash_report_dismiss">Tutup</string>
     <string name="crash_report_copied">Galat disalin</string>
+
+    <!-- Localized Home & Search shelf headings -->
+    <string name="home_shelf_podcast_mystery">Podcast Horor &amp; Misteri</string>
+    <string name="home_shelf_podcast_popular">Podcast Populer</string>
+    <string name="home_shelf_podcast_comedy">Komedi &amp; Talkshow</string>
+    <string name="home_shelf_video_for_you">Music Video Untukmu</string>
+    <string name="home_shelf_video_official">Official Music Video</string>
+    <string name="home_shelf_video_live">Penampilan Langsung</string>
+    <string name="home_shelf_video_trending">Music Video Trending</string>
+    <string name="home_shelf_artist_related">Artis &amp; Channel Terkait</string>
+    <string name="home_shelf_artist_popular">Artis Populer</string>
+    <string name="home_shelf_artist_indie">Indie &amp; Alternatif</string>
+    <string name="home_shelf_artist_bands">Band &amp; Musisi</string>
+    <string name="home_shelf_album_for_you">Album Pilihan Untukmu</string>
+    <string name="home_shelf_album_popular">Album Populer</string>
+    <string name="home_shelf_album_indie">Rekomendasi Album</string>
+    <string name="home_shelf_album_new_releases">Rilisan Terbaru</string>
+    <string name="search_youtube_channels">Channel YouTube</string>
+    <string name="search_youtube_videos">Video YouTube</string>
+    <string name="filter_youtube">YouTube</string>
+
+    <!-- Social avatar crop dialog -->
+    <string name="social_crop_avatar_title">Sesuaikan foto profil</string>
+    <string name="social_crop_rotate_left">Putar kiri</string>
+    <string name="social_crop_rotate_right">Putar kanan</string>
+    <string name="social_crop_hint">Cubit untuk zoom dan geser posisi dalam lingkaran</string>
+    <string name="tab_local">Lokal</string>
 </resources>

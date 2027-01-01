@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -74,6 +75,7 @@ import com.dd3boh.outertune.ui.screens.SavedTwiceButton
 import com.dd3boh.outertune.ui.screens.rememberSavedTwiceCount
 import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.queues.ListQueue
+import com.dd3boh.outertune.ui.component.ActionChip
 import com.dd3boh.outertune.ui.component.ChipsRow
 import com.dd3boh.outertune.ui.component.EmptyPlaceholder
 import com.dd3boh.outertune.ui.component.FloatingFooter
@@ -181,6 +183,7 @@ fun LibrarySongsScreen(
     // On a phone on its side the chips and the sort row share a line, a half each (Landscape.kt).
     val oneHeaderLine = LocalLandscape.current.active
     val filterContent = @Composable {
+        val scannerLabel = stringResource(R.string.scanner_local_title)
         ChipsRow(
             chips = listOf(
                 SongFilter.LIKED to stringResource(R.string.filter_liked),
@@ -195,7 +198,18 @@ fun LibrarySongsScreen(
             },
             isLoading = { filter ->
                 (filter == SongFilter.LIKED && isSyncingRemoteLikedSongs) || (filter == SongFilter.LIBRARY && isSyncingRemoteSongs)
-            }
+            },
+            trailingActions = if (localLibEnable && libraryFilterContent == null) {
+                listOf(
+                    ActionChip(
+                        label = scannerLabel,
+                        icon = Icons.Rounded.SdCard,
+                        onClick = { navController.navigate("settings/local") },
+                    )
+                )
+            } else {
+                emptyList()
+            },
         )
     }
 

@@ -351,4 +351,31 @@ We recycle translations from upstream, they are pulled periodically. -->
     <string name="crash_report_copy">Copy</string>
     <string name="crash_report_dismiss">Dismiss</string>
     <string name="crash_report_copied">Error copied</string>
+
+    <!-- Localized Home & Search shelf headings -->
+    <string name="home_shelf_podcast_mystery">Mystery &amp; Horror Podcasts</string>
+    <string name="home_shelf_podcast_popular">Popular Podcasts</string>
+    <string name="home_shelf_podcast_comedy">Comedy &amp; Talk Shows</string>
+    <string name="home_shelf_video_for_you">Music Videos For You</string>
+    <string name="home_shelf_video_official">Official Music Videos</string>
+    <string name="home_shelf_video_live">Live Performances</string>
+    <string name="home_shelf_video_trending">Trending Music Videos</string>
+    <string name="home_shelf_artist_related">Related Artists &amp; Channels</string>
+    <string name="home_shelf_artist_popular">Popular Artists</string>
+    <string name="home_shelf_artist_indie">Indie &amp; Alternative</string>
+    <string name="home_shelf_artist_bands">Bands &amp; Musicians</string>
+    <string name="home_shelf_album_for_you">Recommended Albums</string>
+    <string name="home_shelf_album_popular">Popular Albums</string>
+    <string name="home_shelf_album_indie">More Albums To Explore</string>
+    <string name="home_shelf_album_new_releases">New Releases</string>
+    <string name="search_youtube_channels">YouTube Channels</string>
+    <string name="search_youtube_videos">YouTube Videos</string>
+    <string name="filter_youtube">YouTube</string>
+
+    <!-- Social avatar crop dialog -->
+    <string name="social_crop_avatar_title">Adjust profile photo</string>
+    <string name="social_crop_rotate_left">Rotate left</string>
+    <string name="social_crop_rotate_right">Rotate right</string>
+    <string name="social_crop_hint">Pinch to zoom and drag to center inside the circle</string>
+    <string name="tab_local">Local</string>
 </resources>

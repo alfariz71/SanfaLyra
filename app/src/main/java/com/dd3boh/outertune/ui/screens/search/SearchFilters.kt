@@ -16,6 +16,7 @@ import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_PODCAST
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_SONG
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_VIDEO
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_WEB_VIDEO
+import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_YOUTUBE
 
 /**
  * A page of results starts on the filter its route names. A search edited on a page of results is
@@ -35,6 +36,7 @@ object SearchFilters {
     private val NAMES = listOf(
         "songs" to FILTER_SONG,
         "videos" to FILTER_VIDEO,
+        "youtube" to FILTER_YOUTUBE,
         "podcasts" to FILTER_PODCAST,
         "albums" to FILTER_ALBUM,
         "artists" to FILTER_ARTIST,

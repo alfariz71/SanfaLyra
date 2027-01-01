@@ -990,7 +990,8 @@ class MainActivity : ComponentActivity() {
              */
             val slimNav = slimNavPreference ||
                     windowSizeClass.windowHeightSizeClass == WindowHeightSizeClass.COMPACT
-            val (enabledTabs) = rememberPreference(EnabledTabsKey, defaultValue = DEFAULT_ENABLED_TABS)
+            val (rawEnabledTabs, onEnabledTabsChange) = rememberPreference(EnabledTabsKey, defaultValue = DEFAULT_ENABLED_TABS)
+            val enabledTabs = remember(rawEnabledTabs) { Screens.normalizeEnabledTabs(rawEnabledTabs) }
             val navigationItems = Screens.getScreens(enabledTabs)
             // One size for the tabs' names, in the bar or in the rail: see TabLabel.
             val tabNames = remember { SameTextSize() }
@@ -998,6 +999,17 @@ class MainActivity : ComponentActivity() {
                 DefaultOpenTabKey,
                 defaultValue = Screens.Home.route
             )
+            val unreadSocial by com.dd3boh.outertune.social.SocialRepository.totalBadgeCount.collectAsState()
+
+            LaunchedEffect(rawEnabledTabs, defaultOpenTab) {
+                val normalizedTabs = Screens.normalizeEnabledTabs(rawEnabledTabs)
+                if (normalizedTabs != rawEnabledTabs) {
+                    onEnabledTabsChange(normalizedTabs)
+                }
+                if (defaultOpenTab == "folders") {
+                    onDefaultOpenTabChange(Screens.Home.route)
+                }
+            }
 
 
 
@@ -1008,6 +1020,7 @@ class MainActivity : ComponentActivity() {
                 // is silent on purpose: nobody opened a music player to be told GitHub is down.
                 coroutineScope.launch { updateChecker.check() }
                 coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    com.dd3boh.outertune.ui.screens.recap.RecapCards.refreshSavedCoversIfNeeded(this@MainActivity)
                     com.dd3boh.outertune.social.SocialRepository.syncHighlightsFromDatabase(database)
                 }
 
@@ -2590,12 +2603,7 @@ class MainActivity : ComponentActivity() {
                                                 if (slimNav) Modifier.semantics { contentDescription = tabName } else Modifier
                                             ),
                                             selected = tabSelected,
-                                            icon = {
-                                                Icon(
-                                                    screen.icon,
-                                                    contentDescription = null
-                                                )
-                                            },
+                                            icon = { TabBarIcon(screen, unreadSocial) },
                                             // No label at all when slim: an empty one still kept its room and
                                             // lifted the icon off the bar's middle (dvd, 27 Oct 2026).
                                             label = if (slimNav) null else ({ TabLabel(stringResource(screen.titleId), tabNames) }),
@@ -2702,12 +2710,7 @@ class MainActivity : ComponentActivity() {
                                         NavigationRailItem(
                                             modifier = if (slimNav) Modifier.semantics { contentDescription = tabName } else Modifier,
                                             selected = navBackStackEntry?.destination?.hierarchy?.any { it.route == screen.route } == true,
-                                            icon = {
-                                                Icon(
-                                                    screen.icon,
-                                                    contentDescription = null
-                                                )
-                                            },
+                                            icon = { TabBarIcon(screen, unreadSocial) },
                                             // No label at all when slim: an empty one still kept its room and
                                             // lifted the icon off the bar's middle (dvd, 27 Oct 2026).
                                             label = if (slimNav) null else ({ TabLabel(stringResource(screen.titleId), tabNames) }),
@@ -3229,3 +3232,20 @@ val LocalDontPlay = compositionLocalOf { DontPlay.NONE }
  * choice runs, and otherwise the default.
  */
 val LocalBatteryMode = compositionLocalOf { BatteryUse.modeOf(null, null, phoneSaver = false) }
+
+@Composable
+private fun TabBarIcon(screen: Screens, unreadSocial: Int) {
+    if (screen == Screens.Friends && unreadSocial > 0) {
+        androidx.compose.material3.BadgedBox(
+            badge = {
+                androidx.compose.material3.Badge {
+                    Text(if (unreadSocial > 99) "99+" else unreadSocial.toString())
+                }
+            }
+        ) {
+            Icon(screen.icon, contentDescription = null)
+        }
+    } else {
+        Icon(screen.icon, contentDescription = null)
+    }
+}

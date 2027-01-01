@@ -536,7 +536,7 @@ fun FolderScreen(
                                     // swapped for ';', so a '#', '?' or '%' in a folder's name broke the
                                     // route, and a ';' came back out as a '/': a different folder opened.
                                     val route =
-                                        Screens.Folders.route + "/" + folder.getFullSquashedDir().urlEncode()
+                                        "folders/" + folder.getFullSquashedDir().urlEncode()
                                     navController.navigate(route)
                                 }
                                 .animateItem(),

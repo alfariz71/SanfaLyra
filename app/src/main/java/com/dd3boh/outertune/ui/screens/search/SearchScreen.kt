@@ -109,7 +109,7 @@ fun searchPillLeadsBack(searchActive: Boolean, route: String?): Boolean =
  * where the pill goes until the app was started again.
  */
 fun searchPillShown(searchActive: Boolean, route: String?, tabs: List<Screens>): Boolean =
-    searchActive || tabs.fastAny { it.route == route } || route?.startsWith("search/") == true
+    searchActive || tabs.fastAny { it.route == route && it != Screens.Friends } || route?.startsWith("search/") == true
 
 /**
  * Where a page keeps the words of a search left open over it when another tab was tapped (#166): in
@@ -159,6 +159,15 @@ fun SearchBarContainer(
         ?.takeIf { it.destination.route == SearchFilters.ROUTE }
         ?.let { entry -> hiltViewModel<OnlineSearchViewModel>(entry).filter.collectAsState().value }
 
+    // Pre-search online filter selected while typing; resets to All (null) when opening fresh,
+    // or mirrors [resultsFilter] when editing from an existing results page.
+    var selectedSearchFilter by remember { mutableStateOf<com.zionhuang.innertube.YouTube.SearchFilter?>(null) }
+    LaunchedEffect(searchActive, resultsFilter) {
+        if (!searchActive) {
+            selectedSearchFilter = resultsFilter
+        }
+    }
+
     // searchActive is hoisted to MainActivity so the navigation bar can close this overlay; see
     // the note at its declaration there.
     val onSearchActiveChange: (Boolean) -> Unit = { newActive ->
@@ -188,7 +197,7 @@ fun SearchBarContainer(
         ) {
             // don't do anything
         } else {
-            navController.navigate("search/${it.urlEncode()}" + SearchFilters.routeSuffix(resultsFilter))
+            navController.navigate("search/${it.urlEncode()}" + SearchFilters.routeSuffix(selectedSearchFilter))
             if (context.dataStore[PauseSearchHistoryKey] != true) {
                 database.query {
                     insert(SearchHistory(query = it))
@@ -403,6 +412,8 @@ fun SearchBarContainer(
                         query = query.text,
                         onQueryChange = onQueryChange,
                         navController = navController,
+                        selectedFilter = selectedSearchFilter,
+                        onSelectFilter = { selectedSearchFilter = it },
                         onSearch = {
                             if (youtubeNavigator(
                                     context,
@@ -416,7 +427,7 @@ fun SearchBarContainer(
                             ) {
                                 return@OnlineSearchScreen
                             } else {
-                                navController.navigate("search/${it.urlEncode()}" + SearchFilters.routeSuffix(resultsFilter))
+                                navController.navigate("search/${it.urlEncode()}" + SearchFilters.routeSuffix(selectedSearchFilter))
                                 if (context.dataStore[PauseSearchHistoryKey] != true) {
                                     database.query {
                                         insert(SearchHistory(query = it))

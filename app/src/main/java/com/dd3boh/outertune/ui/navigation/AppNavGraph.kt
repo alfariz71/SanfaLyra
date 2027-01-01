@@ -61,10 +61,8 @@ import com.dd3boh.outertune.ui.screens.artist.ArtistAlbumsScreen
 import com.dd3boh.outertune.ui.screens.artist.ArtistItemsScreen
 import com.dd3boh.outertune.ui.screens.artist.ArtistScreen
 import com.dd3boh.outertune.ui.screens.artist.ArtistSongsScreen
-import com.dd3boh.outertune.ui.screens.library.FolderScreen
 import com.dd3boh.outertune.ui.screens.library.LibraryAlbumsScreen
 import com.dd3boh.outertune.ui.screens.library.LibraryArtistsScreen
-import com.dd3boh.outertune.ui.screens.library.LibraryFoldersScreen
 import com.dd3boh.outertune.ui.screens.library.LibraryPlaylistsScreen
 import com.dd3boh.outertune.ui.screens.library.LibraryScreen
 import com.dd3boh.outertune.ui.screens.library.LibrarySongsScreen
@@ -168,18 +166,11 @@ fun NavGraphBuilder.appDestinations(
         screen(Screens.Songs.route, floating = false) {
             LibrarySongsScreen(navController)
         }
-        screen(Screens.Folders.route, floating = false) {
-            AskForMusicOnOpening(tourState.running) { LibraryFoldersScreen(navController, scrollBehavior) }
-        }
-        screen(
-            route = "${Screens.Folders.route}/{path}",
-            arguments = listOf(
-                navArgument("path") {
-                    type = NavType.StringType
-                }
+        screen(Screens.Friends.route, floating = false) {
+            FriendsScreen(
+                navController = navController,
+                isRootTab = true,
             )
-        ) {
-            FolderScreen(navController, scrollBehavior)
         }
         screen(Screens.Artists.route, floating = false) {
             LibraryArtistsScreen(navController)

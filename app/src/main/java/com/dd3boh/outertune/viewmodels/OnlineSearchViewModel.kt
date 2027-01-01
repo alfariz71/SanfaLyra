@@ -22,6 +22,7 @@ import com.dd3boh.outertune.utils.ContentLocale
 import com.dd3boh.outertune.utils.PageMemory
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.ArtistItem
+import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.pages.SearchSummary
 import com.zionhuang.innertube.pages.SearchSummaryPage
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -202,19 +203,42 @@ class OnlineSearchViewModel @Inject constructor(
                         summaryAll = ContentFilter.current.search(it)
                         showSummary()
                         if (Unreleased.PAGES_KEPT) PageMemory.searches.put(keyOf(SUMMARY), it)
-                        if (it.summaries.none { s -> s.items.any { item -> item is ArtistItem } }) {
-                            viewModelScope.launch {
-                                val webChannels = YouTube.searchWeb(query, params = "EgIQAg==").getOrNull()
-                                    ?.items?.filterIsInstance<ArtistItem>()?.take(2).orEmpty()
-                                if (webChannels.isNotEmpty() && summaryAsSent != null) {
-                                    val base = summaryAsSent!!
-                                    val merged = base.copy(
-                                        summaries = base.summaries + SearchSummary(title = "YouTube Channels", items = webChannels)
-                                    )
-                                    summaryAsSent = merged
-                                    summaryAll = ContentFilter.current.search(merged)
-                                    showSummary()
+                        val hasMatchingMusicArtist = it.summaries.any { s ->
+                            s.items.any { item ->
+                                item is ArtistItem && item.title.contains(query.trim(), ignoreCase = true)
+                            }
+                        }
+                        viewModelScope.launch {
+                            val webRes = YouTube.searchWeb(query, params = null).getOrNull() ?: return@launch
+                            val musicIds = it.summaries.flatMap { s -> s.items.map { item -> item.id } }.toHashSet()
+                            val webChannels = webRes.items.filterIsInstance<ArtistItem>()
+                                .filter { ch -> ch.id !in musicIds }
+                                .take(3)
+                            val webVideos = webRes.items.filterIsInstance<SongItem>()
+                                .filter { v -> v.id !in musicIds }
+                                .take(6)
+                            if ((webChannels.isNotEmpty() || webVideos.isNotEmpty()) && summaryAsSent != null) {
+                                val base = summaryAsSent!!
+                                val webSections = buildList {
+                                    if (webChannels.isNotEmpty()) {
+                                        add(SearchSummary(title = YouTube.SHELF_YOUTUBE_CHANNELS, items = webChannels))
+                                    }
+                                    if (webVideos.isNotEmpty()) {
+                                        add(SearchSummary(title = YouTube.SHELF_YOUTUBE_VIDEOS, items = webVideos))
+                                    }
                                 }
+                                val strongWebMatch = webChannels.any { ch ->
+                                    ch.title.contains(query.trim(), ignoreCase = true)
+                                }
+                                val combinedSummaries = if (!hasMatchingMusicArtist && strongWebMatch) {
+                                    webSections + base.summaries
+                                } else {
+                                    base.summaries + webSections
+                                }
+                                val merged = base.copy(summaries = combinedSummaries)
+                                summaryAsSent = merged
+                                summaryAll = ContentFilter.current.search(merged)
+                                showSummary()
                             }
                         }
                     }

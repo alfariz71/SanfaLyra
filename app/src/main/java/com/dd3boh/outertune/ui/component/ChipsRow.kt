@@ -45,7 +45,8 @@ fun <E> ChipsRow(
     currentValue: E,
     onValueUpdate: (E) -> Unit,
     modifier: Modifier = Modifier,
-    isLoading: (E) -> Boolean = { false }
+    isLoading: (E) -> Boolean = { false },
+    trailingActions: List<ActionChip> = emptyList(),
 ) {
     Row(
         modifier = modifier
@@ -68,6 +69,28 @@ fun <E> ChipsRow(
                         )
                     }
                 }
+            )
+
+            Spacer(Modifier.width(8.dp))
+        }
+
+        trailingActions.forEach { chip ->
+            AssistChip(
+                onClick = chip.onClick,
+                label = { Text(chip.label) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = chip.icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(AssistChipDefaults.IconSize)
+                    )
+                },
+                colors = AssistChipDefaults.assistChipColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    leadingIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+                border = FilterChipDefaults.filterChipBorder(enabled = true, selected = false),
             )
 
             Spacer(Modifier.width(8.dp))

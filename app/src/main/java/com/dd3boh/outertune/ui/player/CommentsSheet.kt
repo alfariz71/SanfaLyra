@@ -108,6 +108,12 @@ private data class RepliesUiState(
     val error: String? = null,
 )
 
+private data class ReplyTarget(
+    val threadParentId: String,
+    val authorName: String,
+    val createReplyParams: String?,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CommentsSheet(
@@ -136,7 +142,7 @@ fun CommentsSheet(
     var comments by remember(videoId) { mutableStateOf<List<CommentItem>>(emptyList()) }
 
     val repliesMap = remember(videoId) { mutableStateMapOf<String, RepliesUiState>() }
-    var replyingTo by remember(videoId) { mutableStateOf<CommentItem?>(null) }
+    var replyingTo by remember(videoId) { mutableStateOf<ReplyTarget?>(null) }
     var composerText by remember(videoId) { mutableStateOf("") }
     var isPosting by remember(videoId) { mutableStateOf(false) }
 
@@ -268,8 +274,8 @@ fun CommentsSheet(
                     publishedTime = "Just now",
                 )
                 if (targetReply != null) {
-                    val prev = repliesMap[targetReply.commentId] ?: RepliesUiState(isExpanded = true)
-                    repliesMap[targetReply.commentId] = prev.copy(
+                    val prev = repliesMap[targetReply.threadParentId] ?: RepliesUiState(isExpanded = true)
+                    repliesMap[targetReply.threadParentId] = prev.copy(
                         items = prev.items + optimistic,
                         isExpanded = true,
                     )
@@ -474,11 +480,26 @@ fun CommentsSheet(
                                     comment = comment,
                                     repliesState = repliesState,
                                     isLoggedIn = isLoggedIn,
-                                    onReplyClick = {
+                                    onReplyClick = { clicked ->
                                         if (!isLoggedIn) {
                                             Toaster.show(context, R.string.comments_login_to_reply)
                                         } else {
-                                            replyingTo = comment
+                                            val isNestedReply = clicked.commentId != comment.commentId
+                                            replyingTo = ReplyTarget(
+                                                threadParentId = comment.commentId,
+                                                authorName = clicked.authorName,
+                                                createReplyParams = clicked.createReplyParams ?: comment.createReplyParams,
+                                            )
+                                            if (isNestedReply) {
+                                                val handle = clicked.authorName.trim()
+                                                    .takeIf { it.isNotEmpty() && !it.equals("Unknown", ignoreCase = true) }
+                                                if (handle != null) {
+                                                    val mention = if (handle.startsWith("@")) handle else "@$handle"
+                                                    if (!composerText.trimStart().startsWith(mention, ignoreCase = true)) {
+                                                        composerText = "$mention "
+                                                    }
+                                                }
+                                            }
                                         }
                                     },
                                     onToggleReplies = { toggleReplies(comment) },
@@ -685,7 +706,7 @@ private fun CommentThreadItem(
     comment: CommentItem,
     repliesState: RepliesUiState?,
     isLoggedIn: Boolean,
-    onReplyClick: () -> Unit,
+    onReplyClick: (CommentItem) -> Unit,
     onToggleReplies: () -> Unit,
     onLoadMoreReplies: () -> Unit,
 ) {
@@ -695,7 +716,7 @@ private fun CommentThreadItem(
             avatarSize = 34.dp,
             showReplyButton = true,
             isLoggedIn = isLoggedIn,
-            onReplyClick = onReplyClick,
+            onReplyClick = { onReplyClick(comment) },
         )
 
         val hasReplies = !comment.repliesContinuation.isNullOrBlank() || !repliesState?.items.isNullOrEmpty()
@@ -753,9 +774,9 @@ private fun CommentThreadItem(
                             CommentRowContent(
                                 comment = reply,
                                 avatarSize = 26.dp,
-                                showReplyButton = false,
+                                showReplyButton = true,
                                 isLoggedIn = isLoggedIn,
-                                onReplyClick = onReplyClick,
+                                onReplyClick = { onReplyClick(reply) },
                             )
                         }
                         if (repliesState.continuation != null) {

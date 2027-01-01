@@ -95,6 +95,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -163,6 +164,7 @@ fun FriendsScreen(
     navController: NavController,
     addUsername: String? = null,
     initialTab: String? = null,
+    isRootTab: Boolean = false,
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
@@ -747,36 +749,40 @@ fun FriendsScreen(
             }
         }
 
-        FloatingTopBar(
-            title = stringResource(R.string.social_friends_title),
-            navController = navController,
-            onBack = { navController.navigateUp() },
-            onLongBack = { navController.backToMain() },
-            actions = {
-                TopBarActions {
-                    if (myProfile != null) {
-                        IconButton(onClick = { showAddSheet = true }) {
-                            Icon(Icons.Rounded.PersonAdd, contentDescription = stringResource(R.string.social_add_friend))
-                        }
-                        IconButton(onClick = { previewOwnProfile = true }) {
-                            Icon(Icons.Rounded.Person, contentDescription = stringResource(R.string.social_profile_settings))
-                        }
-                    }
-                    IconButton(
-                        enabled = !refreshing,
-                        onClick = {
-                            scope.launch {
-                                refreshing = true
-                                SocialRepository.refreshAll()
-                                refreshing = false
+        CompositionLocalProvider(
+            com.dd3boh.outertune.ui.component.LocalTopBarBack provides !isRootTab
+        ) {
+            FloatingTopBar(
+                title = stringResource(R.string.social_friends_title),
+                navController = navController,
+                onBack = { navController.navigateUp() },
+                onLongBack = { navController.backToMain() },
+                actions = {
+                    TopBarActions {
+                        if (myProfile != null) {
+                            IconButton(onClick = { showAddSheet = true }) {
+                                Icon(Icons.Rounded.PersonAdd, contentDescription = stringResource(R.string.social_add_friend))
                             }
-                        },
-                    ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null)
+                            IconButton(onClick = { previewOwnProfile = true }) {
+                                Icon(Icons.Rounded.Person, contentDescription = stringResource(R.string.social_profile_settings))
+                            }
+                        }
+                        IconButton(
+                            enabled = !refreshing,
+                            onClick = {
+                                scope.launch {
+                                    refreshing = true
+                                    SocialRepository.refreshAll()
+                                    refreshing = false
+                                }
+                            },
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null)
+                        }
                     }
-                }
-            },
-        )
+                },
+            )
+        }
     }
 }
 
@@ -1184,22 +1190,34 @@ private fun MyProfileSheetContent(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var uploadingAvatar by remember { mutableStateOf(false) }
+    var pendingAvatarUri by remember { mutableStateOf<android.net.Uri?>(null) }
 
     val avatarPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri == null || uploadingAvatar) return@rememberLauncherForActivityResult
-        scope.launch {
-            uploadingAvatar = true
-            val url = CloudinaryUploader.uploadImage(context, uri, maxDimension = 512, quality = 85).getOrNull()
-            if (url != null) {
-                SocialRepository.saveProfile(profile.username, profile.displayName, url)
-                    .onSuccess { Toaster.show(context, R.string.social_profile_saved, Toast.LENGTH_SHORT) }
-            } else {
-                Toaster.show(context, R.string.social_upload_failed, Toast.LENGTH_SHORT)
-            }
-            uploadingAvatar = false
-        }
+        pendingAvatarUri = uri
+    }
+
+    pendingAvatarUri?.let { cropUri ->
+        AvatarCropDialog(
+            uri = cropUri,
+            onDismiss = { pendingAvatarUri = null },
+            onConfirm = { croppedBytes ->
+                pendingAvatarUri = null
+                scope.launch {
+                    uploadingAvatar = true
+                    val url = CloudinaryUploader.uploadImageBytes(croppedBytes).getOrNull()
+                    if (url != null) {
+                        SocialRepository.saveProfile(profile.username, profile.displayName, url)
+                            .onSuccess { Toaster.show(context, R.string.social_profile_saved, Toast.LENGTH_SHORT) }
+                    } else {
+                        Toaster.show(context, R.string.social_upload_failed, Toast.LENGTH_SHORT)
+                    }
+                    uploadingAvatar = false
+                }
+            },
+        )
     }
 
     Surface(

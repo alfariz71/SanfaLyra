@@ -204,9 +204,9 @@ class RecapPlaylistTest {
         val cards = File(sources, "ui/screens/recap/RecapCards.kt").readText()
             .replace(Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL), "").lines().joinToString("\n") { it.substringBefore("//") }
         val draw = cards.substringAfter("fun cover(").substringBefore("\n    }\n")
-        // Square, in the year card's own paper and shapes, with the year big.
+        // Square, in SanfaLyra Dark Liquid Glass backdrop and shapes, with the year big.
         assertTrue("createBitmap(COVER_PX, COVER_PX)" in draw)
-        assertTrue("paper(canvas, RecapInk.Blue)" in draw)
+        assertTrue("0xFF0B0E14" in draw)
         assertTrue("Paper.BURST" in draw && "year.toString()" in draw)
         // Kept: in filesDir, which the system never empties, and never in the cache the cards go through.
         val keep = cards.substringAfter("fun saveCover(").substringBefore("\n    }\n")

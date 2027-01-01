@@ -42,9 +42,7 @@ import androidx.navigation.NavController
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.AutomaticScannerKey
 import com.dd3boh.outertune.constants.DEFAULT_ENABLED_FILTERS
-import com.dd3boh.outertune.constants.DEFAULT_ENABLED_TABS
 import com.dd3boh.outertune.constants.EnabledFiltersKey
-import com.dd3boh.outertune.constants.EnabledTabsKey
 import com.dd3boh.outertune.constants.LocalLibraryEnableKey
 import com.dd3boh.outertune.ui.component.ColumnWithContentPadding
 import com.dd3boh.outertune.ui.component.PreferenceGroupTitle
@@ -67,19 +65,12 @@ fun LocalPlayerSettings(
 ) {
     val (autoScan, onAutoScanChange) = rememberPreference(AutomaticScannerKey, defaultValue = true)
     val (enabledFilters, onEnabledFiltersChange) = rememberPreference(EnabledFiltersKey, defaultValue = DEFAULT_ENABLED_FILTERS)
-    val (enabledTabs, onEnabledTabsChange) = rememberPreference(EnabledTabsKey, defaultValue = DEFAULT_ENABLED_TABS)
     val (localLibEnable, onLocalLibEnableChange) = rememberPreference(LocalLibraryEnableKey, defaultValue = true)
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(localLibEnable) {
-        var containsFolders = enabledTabs.contains('F')
-        if (!localLibEnable && containsFolders) {
-            onEnabledTabsChange(enabledTabs.filterNot { it == 'F' })
-        }
-
-        containsFolders = enabledFilters.contains('F')
-        if (!localLibEnable && containsFolders) {
+        if (!localLibEnable && enabledFilters.contains('F')) {
             onEnabledFiltersChange(enabledFilters.filterNot { it == 'F' })
         }
     }
@@ -103,8 +94,6 @@ fun LocalPlayerSettings(
                     showLmDisableDialog = true
                 } else {
                     onLocalLibEnableChange(it)
-                    // Turning it off took the Folders tab away (above), and nothing gave it back.
-                    onEnabledTabsChange(withFoldersTab(enabledTabs))
                     // Turning it on is asking for the music on the device, so this is where
                     // access to it is asked for (MediaPermissionAsk).
                     coroutineScope.launch { askForMusicOnTurningOn(context) }
@@ -188,17 +177,4 @@ fun LocalPlayerSettings(
     }
 
     FloatingTopBar(title = stringResource(R.string.local_player_settings_title), navController = navController)
-}
-
-/**
- * [tabs] with the Folders tab back, for when local media is turned on again.
- *
- * Turning local media off takes the tab away, since it has nothing to show then, and turning it on
- * again did not give it back: the Folders tab stayed hidden with local media on (issue #22). It
- * goes before the library's tab, where it is by default, and the order of the others is kept.
- */
-internal fun withFoldersTab(tabs: String): String {
-    if ('F' in tabs) return tabs
-    val library = tabs.indexOf('M')
-    return if (library >= 0) tabs.substring(0, library) + 'F' + tabs.substring(library) else tabs + 'F'
 }

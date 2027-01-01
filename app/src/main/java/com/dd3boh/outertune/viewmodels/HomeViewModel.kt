@@ -1357,7 +1357,7 @@ class HomeViewModel @Inject constructor(
             }.onFailure { Log.w("HomeViewModel", "Could not keep the Quick picks row", it) }
         }
     }
-    enum class HomeFeedMode { ALL, MUSIC, VIDEOS, PODCASTS, ARTISTS, ALBUMS }
+    enum class HomeFeedMode { ALL, SONGS, VIDEOS, PODCASTS, ARTISTS, ALBUMS }
 
     val homeFeedMode = MutableStateFlow(HomeFeedMode.ALL)
     val podcastShelves = MutableStateFlow<List<HomePage.Section>>(emptyList())
@@ -1378,12 +1378,20 @@ class HomeViewModel @Inject constructor(
     fun setHomeFeedMode(mode: HomeFeedMode) {
         homeFeedMode.value = mode
         when (mode) {
+            HomeFeedMode.ALL -> loadAllModeShelves(force = false)
             HomeFeedMode.VIDEOS -> if (videoShelves.value.isEmpty() && !videoLoading.value) loadVideoShelves()
             HomeFeedMode.PODCASTS -> if (podcastShelves.value.isEmpty() && !podcastLoading.value) loadPodcastShelves()
             HomeFeedMode.ARTISTS -> if (artistShelves.value.isEmpty() && !artistLoading.value) loadArtistShelves()
             HomeFeedMode.ALBUMS -> if (albumShelves.value.isEmpty() && !albumLoading.value) loadAlbumShelves()
-            HomeFeedMode.ALL, HomeFeedMode.MUSIC -> Unit
+            HomeFeedMode.SONGS -> Unit
         }
+    }
+
+    private fun loadAllModeShelves(force: Boolean) {
+        if ((videoShelves.value.isEmpty() || force) && !videoLoading.value) loadVideoShelves()
+        if ((podcastShelves.value.isEmpty() || force) && !podcastLoading.value) loadPodcastShelves()
+        if ((artistShelves.value.isEmpty() || force) && !artistLoading.value) loadArtistShelves()
+        if ((albumShelves.value.isEmpty() || force) && !albumLoading.value) loadAlbumShelves()
     }
 
     private fun isMusicTrack(song: Song): Boolean =
@@ -1741,8 +1749,16 @@ class HomeViewModel @Inject constructor(
 
         // In long since, asked as the pass began; awaited so the pass ends with all it asked for.
         playlistsAsked?.await()
-        if (podcastShelves.value.isEmpty() || force) {
-            loadPodcastShelves()
+        if (homeFeedMode.value == HomeFeedMode.ALL || force) {
+            loadAllModeShelves(force = force)
+        } else {
+            when (homeFeedMode.value) {
+                HomeFeedMode.VIDEOS -> if (videoShelves.value.isEmpty() && !videoLoading.value) loadVideoShelves()
+                HomeFeedMode.PODCASTS -> if (podcastShelves.value.isEmpty() && !podcastLoading.value) loadPodcastShelves()
+                HomeFeedMode.ARTISTS -> if (artistShelves.value.isEmpty() && !artistLoading.value) loadArtistShelves()
+                HomeFeedMode.ALBUMS -> if (albumShelves.value.isEmpty() && !albumLoading.value) loadAlbumShelves()
+                HomeFeedMode.ALL, HomeFeedMode.SONGS -> Unit
+            }
         }
         isLoading.value = false
         LoadTiming.mark("home load end")

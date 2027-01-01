@@ -94,7 +94,6 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -2446,26 +2445,37 @@ internal fun ThanksSlide(s: SlideScope, onAgain: () -> Unit, onDone: () -> Unit)
             s.stage.anchors.put(s.visit, Spot.THANKS_BURST, burst)
             s.stage.anchors.put(s.visit, Spot.THANKS_SQUIGGLE, ThanksPieces.squiggle(card, mel, burst, spots.seeYouTop, stage.unit, drawn, air, rtl))
         }
-        // Liquid Glass thank-you card: SanfaLyra personal message + bilingual pantun & clickable IG link.
-        val localeLang = LocalConfiguration.current.locales.get(0)?.language?.lowercase().orEmpty()
-        val isIndonesian = localeLang == "in" || localeLang == "id"
+        // Liquid Glass thank-you card: SanfaLyra personal message + Indonesian pantun & clickable chrome IG link.
         val igUrl = "https://www.instagram.com/alfariz_alll?evlk=bXMyZzNyZnNleWhv"
         val uriHandler = LocalUriHandler.current
         val bodyFontSize = if (tight) fitted(15f, THANKS_MOST) else if (room.fewer > 0) fitted(16f, THANKS_MOST) else 15.5.sp
         val bodyLineHeight = if (tight) 1.28.em else 1.4.em
         val glassCardShape = RoundedCornerShape(18.dp)
+        val chromeLinkBrush = Brush.linearGradient(
+            listOf(
+                Color(0xFFFFFFFF),
+                Color(0xFFD6EEFF),
+                Color(0xFF8CD5FF),
+                Color(0xFFF2F9FF),
+            )
+        )
         val pantunText = remember(igUrl) {
             buildAnnotatedString {
-                append("Ikan hiu bawa layar, ....\n")
-                append("Gausah bayar, cukup follow IG saya. (")
+                append("Ikan hiu bawa layar,\n")
+                append("Gausah bayar, cukup follow IG saya. ")
                 withLink(
                     LinkAnnotation.Url(
                         url = igUrl,
                         styles = TextLinkStyles(
                             style = SpanStyle(
-                                color = Color.White,
-                                fontWeight = FontWeight.SemiBold,
+                                brush = chromeLinkBrush,
+                                fontWeight = FontWeight.Normal,
                                 textDecoration = TextDecoration.Underline,
+                                shadow = Shadow(
+                                    color = Color(0x998CD5FF),
+                                    offset = Offset.Zero,
+                                    blurRadius = 8f,
+                                ),
                             )
                         ),
                         linkInteractionListener = {
@@ -2475,9 +2485,9 @@ internal fun ThanksSlide(s: SlideScope, onAgain: () -> Unit, onDone: () -> Unit)
                 ) {
                     append("alfariz_alll")
                 }
-                append(") \uD83D\uDE0E\uD83D\uDE0E ")
-                withStyle(SpanStyle(color = Color(0xFFF3F5FA).copy(alpha = 0.72f))) {
-                    append("cuuakkksss")
+                append("\n")
+                withStyle(SpanStyle(color = Color(0xFFF3F5FA).copy(alpha = 0.78f))) {
+                    append("cuuakkksss \uD83D\uDE0E")
                 }
             }
         }
@@ -2517,14 +2527,6 @@ internal fun ThanksSlide(s: SlideScope, onAgain: () -> Unit, onDone: () -> Unit)
                 color = Color(0xFFF2F5FA),
             )
             Spacer(Modifier.height(if (tight) 8.dp else 10.dp))
-            if (!isIndonesian) {
-                Text(
-                    text = "Indonesian language",
-                    fontSize = 11.sp,
-                    color = Color.White.copy(alpha = 0.45f),
-                    modifier = Modifier.padding(bottom = 2.dp),
-                )
-            }
             Text(
                 text = pantunText,
                 fontSize = bodyFontSize,

@@ -54,27 +54,35 @@ object CloudinaryUploader {
         runCatching {
             val bytes = decodeAndCompress(context, uri, maxDimension, quality)
                 ?: error("Could not read image")
-            val body = MultipartBody.Builder()
-                .setType(MultipartBody.FORM)
-                .addFormDataPart("upload_preset", UPLOAD_PRESET)
-                .addFormDataPart(
-                    "file",
-                    "sanfalyra_${System.currentTimeMillis()}.jpg",
-                    bytes.toRequestBody("image/jpeg".toMediaType()),
-                )
-                .build()
-            val req = Request.Builder()
-                .url(UPLOAD_URL)
-                .post(body)
-                .build()
-            http.newCall(req).execute().use { res ->
-                val raw = res.body?.string().orEmpty()
-                if (!res.isSuccessful) {
-                    error("Upload failed (${res.code}): $raw")
-                }
-                val parsed = json.decodeFromString<UploadResponse>(raw)
-                parsed.secureUrl ?: parsed.url ?: error("Missing image url in response")
+            uploadBytesSync(bytes)
+        }
+    }
+
+    suspend fun uploadImageBytes(bytes: ByteArray): Result<String> = withContext(Dispatchers.IO) {
+        runCatching { uploadBytesSync(bytes) }
+    }
+
+    private fun uploadBytesSync(bytes: ByteArray): String {
+        val body = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("upload_preset", UPLOAD_PRESET)
+            .addFormDataPart(
+                "file",
+                "sanfalyra_${System.currentTimeMillis()}.jpg",
+                bytes.toRequestBody("image/jpeg".toMediaType()),
+            )
+            .build()
+        val req = Request.Builder()
+            .url(UPLOAD_URL)
+            .post(body)
+            .build()
+        return http.newCall(req).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) {
+                error("Upload failed (${res.code}): $raw")
             }
+            val parsed = json.decodeFromString<UploadResponse>(raw)
+            parsed.secureUrl ?: parsed.url ?: error("Missing image url in response")
         }
     }
 

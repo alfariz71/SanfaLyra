@@ -690,7 +690,11 @@ class SupabaseClient(private val context: Context) {
 
     suspend fun markConversationRead(friendId: String): Result<Unit> = withAuthRequest(
         buildRequest = { sess ->
-            val payload = buildJsonObject { put("read_at", nowIsoUtc()) }
+            val now = nowIsoUtc()
+            val payload = buildJsonObject {
+                put("read_at", now)
+                put("delivered_at", now)
+            }
             Request.Builder()
                 .url(
                     restUrl(
@@ -708,6 +712,31 @@ class SupabaseClient(private val context: Context) {
         },
         parse = { },
     )
+
+    suspend fun markMessagesDelivered(messageIds: List<Long>): Result<Unit> {
+        val cleanIds = messageIds.filter { it > 0L }.distinct()
+        if (cleanIds.isEmpty()) return Result.success(Unit)
+        return withAuthRequest(
+            buildRequest = { sess ->
+                val payload = buildJsonObject { put("delivered_at", nowIsoUtc()) }
+                Request.Builder()
+                    .url(
+                        restUrl(
+                            "direct_messages",
+                            mapOf(
+                                "id" to "in.(${cleanIds.joinToString(",")})",
+                                "receiver_id" to "eq.${sess.userId}",
+                                "delivered_at" to "is.null",
+                            )
+                        )
+                    )
+                    .supabaseHeaders(sess.accessToken, "return=minimal")
+                    .patch(payload.toString().toRequestBody(jsonMedia))
+                    .build()
+            },
+            parse = { },
+        )
+    }
 
     suspend fun fetchRoomMessages(roomCode: String, limit: Int = 80): Result<List<RoomMessage>> = withAuthRequest(
         buildRequest = { sess ->

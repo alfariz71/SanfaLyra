@@ -76,6 +76,7 @@ import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_FEATURED_PL
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_PODCAST
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_SONG
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_VIDEO
+import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_YOUTUBE
 import com.zionhuang.innertube.models.AlbumItem
 import com.zionhuang.innertube.models.ArtistItem
 import com.zionhuang.innertube.models.PlaylistItem
@@ -229,6 +230,8 @@ fun OnlineSearchResult(
     RetryWhenSignInChanges(failed = viewModel.failed[searchFilter?.value ?: OnlineSearchViewModel.SUMMARY] == true, retry = viewModel::retry)
     // Results the AI filter hid from what this filter shows, with Block everywhere. Said, never silent.
     val aiHidden = viewModel.aiHidden[searchFilter?.value ?: OnlineSearchViewModel.SUMMARY] ?: 0
+    val youtubeChannelsHeading = stringResource(R.string.search_youtube_channels)
+    val youtubeVideosHeading = stringResource(R.string.search_youtube_videos)
     LoadTimingShown("search", ready = blockedNamed != null || !(searchFilter == null && searchSummary == null || searchFilter != null && itemsPage == null))
     LazyColumn(
         state = lazyListState,
@@ -253,11 +256,16 @@ fun OnlineSearchResult(
             }
         } else if (searchFilter == null) {
             searchSummary?.summaries?.forEach { summary ->
+                val summaryTitle = when (summary.title) {
+                    com.zionhuang.innertube.YouTube.SHELF_YOUTUBE_CHANNELS -> youtubeChannelsHeading
+                    com.zionhuang.innertube.YouTube.SHELF_YOUTUBE_VIDEOS -> youtubeVideosHeading
+                    else -> summary.title
+                }
                 // YouTube's top result often comes with no heading, and an empty title left a band
                 // of nothing above it.
-                if (summary.title.isNotBlank()) {
+                if (summaryTitle.isNotBlank()) {
                     item {
-                        NavigationTitle(summary.title)
+                        NavigationTitle(summaryTitle)
                     }
                 }
 
@@ -341,6 +349,7 @@ fun OnlineSearchResult(
             null to stringResource(R.string.filter_all),
             FILTER_SONG to stringResource(R.string.filter_songs),
             FILTER_VIDEO to stringResource(R.string.filter_videos),
+            FILTER_YOUTUBE to stringResource(R.string.filter_youtube),
             FILTER_PODCAST to stringResource(R.string.filter_podcasts),
             FILTER_ALBUM to stringResource(R.string.filter_albums),
             FILTER_ARTIST to stringResource(R.string.filter_artists),
