@@ -212,11 +212,13 @@ fun MiniPlayer(
                     if (miniPlayerShowsPrevious(windowWidth())) IconButton(
                         enabled = canSkipPrevious,
                         onClick = {
-                            if (playerConnection.player.currentMediaItem == null) {
-                                playerConnection.service.queueBoard.setCurrQueue()
-                                playerConnection.player.playWhenReady = true
+                            videoSession?.skipToPrevious(playerConnection) ?: run {
+                                if (playerConnection.player.currentMediaItem == null) {
+                                    playerConnection.service.queueBoard.setCurrQueue()
+                                    playerConnection.player.playWhenReady = true
+                                }
+                                playerConnection.player.seekToPrevious()
                             }
-                            playerConnection.player.seekToPrevious()
                         }
                     ) {
                         Icon(
@@ -257,11 +259,13 @@ fun MiniPlayer(
                     IconButton(
                         enabled = canSkipNext,
                         onClick = {
-                            if (playerConnection.player.currentMediaItem == null) {
-                                playerConnection.service.queueBoard.setCurrQueue()
-                                playerConnection.player.playWhenReady = true
+                            videoSession?.skipToNext(playerConnection) ?: run {
+                                if (playerConnection.player.currentMediaItem == null) {
+                                    playerConnection.service.queueBoard.setCurrQueue()
+                                    playerConnection.player.playWhenReady = true
+                                }
+                                playerConnection.skipToNext(playerConnection.player)
                             }
-                            playerConnection.skipToNext(playerConnection.player)
                         }
                     ) {
                         Icon(

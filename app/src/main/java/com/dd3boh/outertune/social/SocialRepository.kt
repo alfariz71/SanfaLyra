@@ -665,7 +665,8 @@ object SocialRepository {
             history.lastOrNull()?.readAt != current.lastOrNull()?.readAt ||
             history.lastOrNull()?.deliveredAt != current.lastOrNull()?.deliveredAt ||
             history.count { it.readAt != null } != current.count { it.readAt != null } ||
-            history.count { it.deliveredAt != null } != current.count { it.deliveredAt != null }
+            history.count { it.deliveredAt != null } != current.count { it.deliveredAt != null } ||
+            history.count { it.viewedAt != null } != current.count { it.viewedAt != null }
         if (changed) {
             _activeChatMessages.value = history
         }
@@ -690,6 +691,10 @@ object SocialRepository {
         song: MediaMetadata? = null,
         roomCode: String? = null,
         imageUrl: String? = null,
+        replyToId: Long? = null,
+        replyPreview: String? = null,
+        replySenderId: String? = null,
+        isViewOnce: Boolean = false,
     ): Result<DirectMessage> {
         val res = client.sendDirectMessage(
             receiverId = friendId,
@@ -700,6 +705,10 @@ object SocialRepository {
             songArtwork = song?.thumbnailUrl?.takeIf { it.startsWith("https://") },
             roomCode = roomCode,
             imageUrl = imageUrl,
+            replyToId = replyToId,
+            replyPreview = replyPreview,
+            replySenderId = replySenderId,
+            isViewOnce = isViewOnce,
         )
         res.getOrNull()?.let { sent ->
             if (_activeChatFriendId.value == friendId && _activeChatMessages.value.none { it.id == sent.id }) {
@@ -707,6 +716,18 @@ object SocialRepository {
             }
         }
         return res
+    }
+
+    suspend fun markDirectMessageViewed(messageId: Long) {
+        if (messageId <= 0L) return
+        val nowIso = "opened"
+        val current = _activeChatMessages.value
+        if (current.any { it.id == messageId && it.viewedAt == null }) {
+            _activeChatMessages.value = current.map { msg ->
+                if (msg.id == messageId && msg.viewedAt == null) msg.copy(viewedAt = nowIso) else msg
+            }
+        }
+        client.markDirectMessageViewed(messageId)
     }
 
     fun enterRoom(roomTag: String, roomPretty: String) {

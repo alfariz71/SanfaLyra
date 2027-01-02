@@ -323,4 +323,15 @@
     <string name="cc_no_subtitles">Subtitle tidak tersedia untuk video ini</string>
     <string name="cc_auto_translate">Terjemahan otomatis</string>
     <string name="cc_auto_default">Otomatis (Default)</string>
+    <string name="social_notif_view_once_photo">Foto sekali lihat</string>
+    <string name="social_reply_action">Balas</string>
+    <string name="social_replying_to">Membalas %1$s</string>
+    <string name="social_you">Kamu</string>
+    <string name="social_camera">Kamera</string>
+    <string name="social_gallery">Galeri</string>
+    <string name="social_camera_permission_denied">Izin kamera diperlukan untuk mengambil foto</string>
+    <string name="social_view_once">Sekali lihat</string>
+    <string name="social_view_once_photo">Foto (Sekali lihat)</string>
+    <string name="social_view_once_opened">Sudah dibuka</string>
+    <string name="social_view_once_viewer_hint">Foto ini hilang setelah ditutup</string>
 </resources>

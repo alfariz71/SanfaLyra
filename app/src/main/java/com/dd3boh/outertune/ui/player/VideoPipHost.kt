@@ -189,6 +189,22 @@ class VideoSessionController {
         }
     }
 
+    fun skipToNext(playerConnection: PlayerConnection) {
+        val resumeStandalone = isStandaloneActive
+        playerConnection.skipToNext()
+        if (resumeStandalone) {
+            runCatching { playerConnection.player.play() }
+        }
+    }
+
+    fun skipToPrevious(playerConnection: PlayerConnection) {
+        val resumeStandalone = isStandaloneActive
+        playerConnection.loadQueueIfEmpty().seekToPrevious()
+        if (resumeStandalone) {
+            runCatching { playerConnection.player.play() }
+        }
+    }
+
     fun dismissInAppPip(playerConnection: PlayerConnection) {
         if (isYouTubeOnly) {
             exoPlayer?.pause()
@@ -405,6 +421,13 @@ private fun VideoExoEngineHost(
     }
 
     var loadedTrackId by remember { mutableStateOf<String?>(null) }
+    var preserveStandalonePlay by remember { mutableStateOf(false) }
+
+    LaunchedEffect(mediaMetadata.id) {
+        if (loadedTrackId != null && loadedTrackId != mediaMetadata.id) {
+            preserveStandalonePlay = session.standalonePlaying || playerConnection.player.playWhenReady
+        }
+    }
 
     LaunchedEffect(videoPlayer, session.streamInfo?.streamUrl, mediaMetadata.id, session.resolvedForTrackId) {
         val info = session.streamInfo
@@ -416,10 +439,11 @@ private fun VideoExoEngineHost(
         }
 
         val isSameTrack = loadedTrackId == mediaMetadata.id
-        val startPos = if (isSameTrack) {
-            videoPlayer.currentPosition.coerceAtLeast(0L)
-        } else {
-            playerConnection.player.currentPosition.coerceAtLeast(0L)
+        val mainSameTrack = playerConnection.player.currentMediaItem?.mediaId == mediaMetadata.id
+        val startPos = when {
+            isSameTrack -> videoPlayer.currentPosition.coerceAtLeast(0L)
+            mainSameTrack -> playerConnection.player.currentPosition.takeIf { it > 3_500L } ?: 0L
+            else -> 0L
         }
 
         if (!isSameTrack) {
@@ -439,16 +463,20 @@ private fun VideoExoEngineHost(
 
         videoPlayer.volume = if (info.hasOwnAudio && !info.syncedWithMainAudio) 1f else 0f
         if (info.hasOwnAudio && !info.syncedWithMainAudio) {
-            val shouldPlay = playerConnection.player.playWhenReady || (loadedTrackId != null && session.standalonePlaying)
+            val shouldPlay = playerConnection.player.playWhenReady || preserveStandalonePlay || session.standalonePlaying
+            preserveStandalonePlay = false
             playerConnection.player.pause()
             videoPlayer.setMediaSource(finalSource, startPos)
             videoPlayer.setPlaybackSpeed(session.playbackSpeed)
             videoPlayer.playWhenReady = shouldPlay
             session.standalonePlaying = shouldPlay
         } else {
+            val mainActive = playerConnection.player.playWhenReady &&
+                playerConnection.player.playbackState != Player.STATE_ENDED &&
+                playerConnection.player.playbackState != Player.STATE_IDLE
             videoPlayer.setMediaSource(finalSource, startPos)
             videoPlayer.setPlaybackSpeed(session.playbackSpeed)
-            videoPlayer.playWhenReady = playerConnection.player.isPlaying
+            videoPlayer.playWhenReady = mainActive
         }
         videoPlayer.prepare()
         loadedTrackId = mediaMetadata.id
@@ -545,10 +573,46 @@ private fun VideoExoEngineHost(
     }
 
     val surfaceVisible = isForeground && (session.isSheetExpanded || session.showInAppPip || session.inSystemPip)
+    var didInitialSnap by remember(mediaMetadata.id, session.streamInfo?.streamUrl) { mutableStateOf(false) }
+    var lastHardSeekMs by remember(mediaMetadata.id, session.streamInfo?.streamUrl) { mutableLongStateOf(0L) }
+
+    val mainWantsPlayback = audioIsPlaying ||
+        (playerConnection.player.playWhenReady && playerConnection.player.playbackState == Player.STATE_BUFFERING)
+
+    // Watchdog: if video stream stalls in buffering without a first frame or hangs mid-stream on Next/Auto-next,
+    // automatically evict cached URL and rotate to the next client instead of spinning forever.
+    LaunchedEffect(
+        mediaMetadata.id,
+        session.resolvedForTrackId,
+        session.streamInfo?.streamUrl,
+        session.isBuffering,
+        session.firstFrameRendered,
+        session.errorMessage,
+        surfaceVisible,
+        mainWantsPlayback,
+        retryNonce,
+    ) {
+        val info = session.streamInfo ?: return@LaunchedEffect
+        if (session.resolvedForTrackId != mediaMetadata.id) return@LaunchedEffect
+        if (session.errorMessage != null || !surfaceVisible || !mainWantsPlayback) return@LaunchedEffect
+        if (!session.isBuffering && session.firstFrameRendered) return@LaunchedEffect
+
+        delay(9_000L)
+        VideoStreamCache.removeResolved(mediaMetadata.id)
+        info.clientName?.takeIf { it.isNotBlank() }?.let { failedClients.add(it) }
+        if (retryNonce < 2) {
+            retryNonce++
+        } else {
+            session.isBuffering = false
+            session.isLoading = false
+            session.errorMessage = "Video stream timed out"
+        }
+    }
+
     LaunchedEffect(
         videoPlayer,
+        mediaMetadata.id,
         session.streamInfo?.streamUrl,
-        audioIsPlaying,
         surfaceVisible,
         session.playbackSpeed,
     ) {
@@ -558,18 +622,22 @@ private fun VideoExoEngineHost(
             return@LaunchedEffect
         }
         if (info.syncedWithMainAudio) {
-            var didInitialSnap = false
-            var lastHardSeekMs = 0L
             while (true) {
                 val mainPlayer = playerConnection.player
-                val shouldPlay = mainPlayer.isPlaying
+                val vpReady = videoPlayer.playbackState == Player.STATE_READY
+                // Let video decode & render its first frame immediately if main audio is still preparing,
+                // then strictly follow mainPlayer.isPlaying once ready.
+                val shouldPlay = when {
+                    !mainPlayer.playWhenReady || mainPlayer.playbackState == Player.STATE_ENDED || mainPlayer.playbackState == Player.STATE_IDLE -> false
+                    !vpReady || !session.firstFrameRendered -> true
+                    else -> mainPlayer.isPlaying
+                }
                 if (videoPlayer.playWhenReady != shouldPlay) {
                     videoPlayer.playWhenReady = shouldPlay
                 }
 
                 val baseSpeed = session.playbackSpeed.coerceAtLeast(0.25f)
                 val mainPos = mainPlayer.currentPosition
-                val vpReady = videoPlayer.playbackState == Player.STATE_READY
 
                 if (vpReady && videoPlayer.videoSize.width > 0 && !session.firstFrameRendered) {
                     session.firstFrameRendered = true
@@ -577,14 +645,14 @@ private fun VideoExoEngineHost(
                 }
 
                 // Never discard downloaded buffer with hard seek while decoder is still buffering.
-                if (mainPos >= 0 && vpReady) {
+                if (mainPlayer.currentMediaItem?.mediaId == mediaMetadata.id && mainPos >= 0 && vpReady && mainPlayer.isPlaying) {
                     val drift = mainPos - videoPlayer.currentPosition // + video behind audio
                     val now = SystemClock.elapsedRealtime()
                     if (!didInitialSnap) {
                         didInitialSnap = true
-                        if (abs(drift) > 350L) {
+                        if (abs(drift) > 1_200L) {
                             videoPlayer.setPlaybackSpeed(baseSpeed)
-                            videoPlayer.seekTo((mainPos + 250L).coerceAtLeast(0L))
+                            videoPlayer.seekTo((mainPos + 200L).coerceAtLeast(0L))
                             lastHardSeekMs = now
                             delay(250L)
                             continue
@@ -596,7 +664,7 @@ private fun VideoExoEngineHost(
                             videoPlayer.seekTo((mainPos + 250L).coerceAtLeast(0L))
                             lastHardSeekMs = now
                         }
-                        shouldPlay && abs(drift) in 120L..3_200L -> {
+                        abs(drift) in 120L..3_200L -> {
                             val factor = if (drift > 0L) 1.12f else 0.90f
                             val targetSpeed = (baseSpeed * factor).coerceIn(0.5f, 2.5f)
                             if (abs(videoPlayer.playbackParameters.speed - targetSpeed) > 0.01f) {

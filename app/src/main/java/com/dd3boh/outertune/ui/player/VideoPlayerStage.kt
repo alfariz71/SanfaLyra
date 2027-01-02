@@ -125,6 +125,7 @@ import com.dd3boh.outertune.ui.utils.GlassSpec
 import com.dd3boh.outertune.ui.utils.LocalGlassStill
 import com.dd3boh.outertune.utils.StreamFamily
 import com.dd3boh.outertune.utils.YTPlayerUtils
+import java.util.concurrent.TimeUnit
 import com.dd3boh.outertune.utils.makeTimeString
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.kyant.backdrop.backdrops.LayerBackdrop
@@ -344,8 +345,14 @@ internal object VideoStreamCache {
         val current = streamCallFactory
         if (current != null) return current
         return synchronized(this) {
-            streamCallFactory ?: StreamFamily.Calls(StreamFamily.streamClient(YouTube.proxy))
-                .also { streamCallFactory = it }
+            streamCallFactory ?: run {
+                val baseClient = StreamFamily.streamClient(YouTube.proxy).newBuilder()
+                    .connectTimeout(8, TimeUnit.SECONDS)
+                    .readTimeout(10, TimeUnit.SECONDS)
+                    .retryOnConnectionFailure(true)
+                    .build()
+                StreamFamily.Calls(baseClient)
+            }.also { streamCallFactory = it }
         }
     }
 
@@ -1002,7 +1009,7 @@ fun VideoPlayerStage(
                                     .size(48.dp)
                                     .alpha(if (canSkipPrev) 1f else 0.4f)
                                     .clickable(enabled = canSkipPrev) {
-                                        playerConnection.loadQueueIfEmpty().seekToPrevious()
+                                        session.skipToPrevious(playerConnection)
                                         fsInteractionTick++
                                     }
                             ) {
@@ -1037,7 +1044,7 @@ fun VideoPlayerStage(
                                     .size(48.dp)
                                     .alpha(if (canSkipNext) 1f else 0.4f)
                                     .clickable(enabled = canSkipNext) {
-                                        playerConnection.skipToNext()
+                                        session.skipToNext(playerConnection)
                                         fsInteractionTick++
                                     }
                             ) {

@@ -9,6 +9,8 @@ package com.dd3boh.outertune.social
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -105,21 +107,47 @@ object CloudinaryUploader {
         val decoded = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
             ?: return null
 
-        val maxSide = maxOf(decoded.width, decoded.height)
+        val exifOrientation = runCatching {
+            resolver.openInputStream(uri)?.use { stream ->
+                ExifInterface(stream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL,
+                )
+            } ?: ExifInterface.ORIENTATION_NORMAL
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+        val rotated = applyExifOrientation(decoded, exifOrientation)
+
+        val maxSide = maxOf(rotated.width, rotated.height)
         val scaled = if (maxSide > maxDimension) {
             val ratio = maxDimension.toFloat() / maxSide.toFloat()
-            val w = (decoded.width * ratio).toInt().coerceAtLeast(1)
-            val h = (decoded.height * ratio).toInt().coerceAtLeast(1)
-            Bitmap.createScaledBitmap(decoded, w, h, true).also {
-                if (it !== decoded) decoded.recycle()
+            val w = (rotated.width * ratio).toInt().coerceAtLeast(1)
+            val h = (rotated.height * ratio).toInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(rotated, w, h, true).also {
+                if (it !== rotated) rotated.recycle()
             }
         } else {
-            decoded
+            rotated
         }
 
         val out = ByteArrayOutputStream()
         scaled.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(50, 95), out)
         scaled.recycle()
         return out.toByteArray()
+    }
+
+    private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+            else -> return bitmap
+        }
+        val transformed = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        if (transformed !== bitmap) bitmap.recycle()
+        return transformed
     }
 }

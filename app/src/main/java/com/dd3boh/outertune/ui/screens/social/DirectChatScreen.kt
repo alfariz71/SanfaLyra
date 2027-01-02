@@ -6,29 +6,40 @@
 
 package com.dd3boh.outertune.ui.screens.social
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,6 +57,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Done
@@ -53,10 +65,16 @@ import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.LooksOne
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -72,6 +90,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,16 +102,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import com.dd3boh.outertune.LocalDatabase
@@ -110,11 +137,32 @@ import com.zionhuang.innertube.models.WatchEndpoint
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
+import kotlin.math.roundToInt
 
 private val ReadReceiptBlue = Color(0xFF38BDF8)
+
+private data class ChatImageViewer(
+    val url: String,
+    val isViewOnce: Boolean = false,
+)
+
+private fun createTempCameraUri(context: Context): Uri {
+    val dir = File(context.cacheDir, "chat_camera").apply { mkdirs() }
+    val file = File(dir, "cam_${System.currentTimeMillis()}.jpg")
+    return FileProvider.getUriForFile(context, "${context.packageName}.FileProvider", file)
+}
+
+private fun formatReplyPreview(context: Context, msg: DirectMessage): String = when {
+    !msg.roomCode.isNullOrBlank() -> context.getString(R.string.social_chat_room_invite_card)
+    !msg.imageUrl.isNullOrBlank() && msg.isViewOnce -> context.getString(R.string.social_view_once_photo)
+    !msg.imageUrl.isNullOrBlank() -> msg.body.ifBlank { context.getString(R.string.social_send_photo) }
+    !msg.songTitle.isNullOrBlank() -> "🎵 ${msg.songTitle}"
+    else -> msg.body
+}.trim().take(120)
 
 @Composable
 fun DirectChatScreen(
@@ -140,10 +188,14 @@ fun DirectChatScreen(
     var uploadingPhoto by remember { mutableStateOf(false) }
     var pendingPhotoUri by remember { mutableStateOf<Uri?>(null) }
     var photoCaption by remember { mutableStateOf("") }
+    var isViewOncePhoto by remember { mutableStateOf(false) }
+    var showPhotoMenu by remember { mutableStateOf(false) }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var replyingTo by remember { mutableStateOf<DirectMessage?>(null) }
     var showMusicPicker by rememberSaveable { mutableStateOf(false) }
     var showFriendProfile by rememberSaveable { mutableStateOf(false) }
     var joinRoomCode by remember { mutableStateOf<RoomCode?>(null) }
-    var previewImageUrl by remember { mutableStateOf<String?>(null) }
+    var imageViewer by remember { mutableStateOf<ChatImageViewer?>(null) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val listState = rememberLazyListState()
 
@@ -153,6 +205,43 @@ fun DirectChatScreen(
         if (uri == null || uploadingPhoto) return@rememberLauncherForActivityResult
         pendingPhotoUri = uri
         photoCaption = ""
+        isViewOncePhoto = false
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { captured ->
+        val uri = pendingCameraUri
+        pendingCameraUri = null
+        if (captured && uri != null && !uploadingPhoto) {
+            pendingPhotoUri = uri
+            photoCaption = ""
+            isViewOncePhoto = false
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            val uri = createTempCameraUri(context)
+            pendingCameraUri = uri
+            cameraLauncher.launch(uri)
+        } else {
+            Toaster.show(context, R.string.social_camera_permission_denied, Toast.LENGTH_SHORT)
+        }
+    }
+
+    fun launchCameraCapture() {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            val uri = createTempCameraUri(context)
+            pendingCameraUri = uri
+            cameraLauncher.launch(uri)
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
     }
 
     DisposableEffect(friendId) {
@@ -201,10 +290,15 @@ fun DirectChatScreen(
         )
     }
 
-    // WhatsApp-style Image Preview + Caption Dialog before sending
+    // WhatsApp-style Image Preview + Caption + View-Once Dialog before sending
     pendingPhotoUri?.let { uri ->
         Dialog(
-            onDismissRequest = { if (!uploadingPhoto) pendingPhotoUri = null },
+            onDismissRequest = {
+                if (!uploadingPhoto) {
+                    pendingPhotoUri = null
+                    isViewOncePhoto = false
+                }
+            },
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
             Column(
@@ -224,7 +318,10 @@ fun DirectChatScreen(
                 ) {
                     IconButton(
                         enabled = !uploadingPhoto,
-                        onClick = { pendingPhotoUri = null },
+                        onClick = {
+                            pendingPhotoUri = null
+                            isViewOncePhoto = false
+                        },
                     ) {
                         Icon(Icons.Rounded.Close, contentDescription = null, tint = Color.White)
                     }
@@ -233,7 +330,33 @@ fun DirectChatScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White,
+                        modifier = Modifier.weight(1f),
                     )
+                    if (isViewOncePhoto) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.LooksOne,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.social_view_once),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                )
+                            }
+                        }
+                    }
                 }
 
                 Box(
@@ -269,10 +392,38 @@ fun DirectChatScreen(
                         shape = RoundedCornerShape(22.dp),
                         modifier = Modifier.weight(1f),
                     )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isViewOncePhoto) MaterialTheme.colorScheme.primary
+                                else Color.White.copy(alpha = 0.12f)
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (isViewOncePhoto) MaterialTheme.colorScheme.primary
+                                else Color.White.copy(alpha = 0.30f),
+                                shape = CircleShape,
+                            )
+                            .clickable(enabled = !uploadingPhoto) {
+                                isViewOncePhoto = !isViewOncePhoto
+                            },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.LooksOne,
+                            contentDescription = stringResource(R.string.social_view_once),
+                            tint = if (isViewOncePhoto) MaterialTheme.colorScheme.onPrimary else Color.White,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                     FilledIconButton(
                         enabled = !uploadingPhoto,
                         onClick = {
                             if (uploadingPhoto) return@FilledIconButton
+                            val replyTarget = replyingTo
+                            val sendViewOnce = isViewOncePhoto
                             scope.launch {
                                 uploadingPhoto = true
                                 val url = CloudinaryUploader.uploadImage(context, uri, maxDimension = 1280, quality = 84).getOrNull()
@@ -281,9 +432,15 @@ fun DirectChatScreen(
                                         friendId = friendId,
                                         body = photoCaption.trim(),
                                         imageUrl = url,
+                                        replyToId = replyTarget?.id,
+                                        replyPreview = replyTarget?.let { formatReplyPreview(context, it) },
+                                        replySenderId = replyTarget?.senderId,
+                                        isViewOnce = sendViewOnce,
                                     )
+                                    replyingTo = null
                                     pendingPhotoUri = null
                                     photoCaption = ""
+                                    isViewOncePhoto = false
                                 } else {
                                     Toaster.show(context, R.string.social_upload_failed, Toast.LENGTH_SHORT)
                                 }
@@ -303,27 +460,68 @@ fun DirectChatScreen(
         }
     }
 
-    previewImageUrl?.let { imgUrl ->
+    imageViewer?.let { viewer ->
         Dialog(
-            onDismissRequest = { previewImageUrl = null },
+            onDismissRequest = { imageViewer = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
+            if (viewer.isViewOnce) {
+                val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+                DisposableEffect(dialogWindow) {
+                    dialogWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    onDispose {
+                        dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+                }
+            }
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.94f))
-                    .clickable { previewImageUrl = null },
+                    .background(Color.Black.copy(alpha = 0.96f))
+                    .clickable { imageViewer = null },
             ) {
                 AsyncImage(
-                    model = imgUrl,
+                    model = viewer.url,
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize().padding(16.dp),
                 )
+                if (viewer.isViewOnce) {
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.72f),
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding()
+                            .padding(top = 18.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Icon(
+                                Icons.Rounded.LooksOne,
+                                contentDescription = null,
+                                tint = ReadReceiptBlue,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.social_view_once_viewer_hint),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White,
+                            )
+                        }
+                    }
+                }
                 IconButton(
-                    onClick = { previewImageUrl = null },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(20.dp),
+                    onClick = { imageViewer = null },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(14.dp),
                 ) {
                     Icon(Icons.Rounded.Close, contentDescription = null, tint = Color.White)
                 }
@@ -337,11 +535,16 @@ fun DirectChatScreen(
             database = database,
             onPickSong = { picked ->
                 showMusicPicker = false
+                val replyTarget = replyingTo
+                replyingTo = null
                 scope.launch {
                     SocialRepository.sendDirectMessage(
                         friendId = friendId,
                         body = picked.title,
                         song = picked,
+                        replyToId = replyTarget?.id,
+                        replyPreview = replyTarget?.let { formatReplyPreview(context, it) },
+                        replySenderId = replyTarget?.senderId,
                     )
                 }
             },
@@ -352,10 +555,18 @@ fun DirectChatScreen(
     fun sendText() {
         val text = draft.trim()
         if (text.isEmpty() || sending) return
+        val replyTarget = replyingTo
         draft = ""
+        replyingTo = null
         scope.launch {
             sending = true
-            SocialRepository.sendDirectMessage(friendId = friendId, body = text)
+            SocialRepository.sendDirectMessage(
+                friendId = friendId,
+                body = text,
+                replyToId = replyTarget?.id,
+                replyPreview = replyTarget?.let { formatReplyPreview(context, it) },
+                replySenderId = replyTarget?.senderId,
+            )
             sending = false
         }
     }
@@ -406,9 +617,21 @@ fun DirectChatScreen(
             } else {
                 items(messages, key = { it.id }) { msg ->
                     val mine = msg.senderId == myProfile?.id || msg.senderId != friendId
+                    val replySenderLabel = msg.replySenderId?.let { rsid ->
+                        if (rsid == friendId) friendProfile?.displayName ?: stringResource(R.string.social_chat_title)
+                        else stringResource(R.string.social_you)
+                    }
                     ChatBubble(
                         message = msg,
                         mine = mine,
+                        replySenderLabel = replySenderLabel,
+                        onReply = { replyingTo = msg },
+                        onJumpToReply = { targetId ->
+                            val idx = messages.indexOfFirst { it.id == targetId }
+                            if (idx >= 0) {
+                                scope.launch { listState.animateScrollToItem(idx) }
+                            }
+                        },
                         onPlaySong = { songId ->
                             playerConnection?.playQueue(
                                 YouTubeQueue(WatchEndpoint(videoId = songId))
@@ -418,7 +641,12 @@ fun DirectChatScreen(
                             // Host-sent invite inside chat joins directly without Knock-to-Join.
                             RoomCode.parse(codeStr)?.let { joinRoomCode = it }
                         },
-                        onOpenImage = { previewImageUrl = it },
+                        onOpenImage = { imgUrl -> imageViewer = ChatImageViewer(imgUrl, isViewOnce = false) },
+                        onOpenViewOnce = { viewOnceMsg ->
+                            val url = viewOnceMsg.imageUrl ?: return@ChatBubble
+                            scope.launch { SocialRepository.markDirectMessageViewed(viewOnceMsg.id) }
+                            imageViewer = ChatImageViewer(url, isViewOnce = true)
+                        },
                     )
                 }
             }
@@ -431,17 +659,87 @@ fun DirectChatScreen(
             ) {
                 AssistChip(
                     onClick = {
+                        val replyTarget = replyingTo
+                        replyingTo = null
                         scope.launch {
                             SocialRepository.sendDirectMessage(
                                 friendId = friendId,
                                 body = "Listen Together (${activeRoom.code.pretty})",
                                 roomCode = activeRoom.code.pretty,
+                                replyToId = replyTarget?.id,
+                                replyPreview = replyTarget?.let { formatReplyPreview(context, it) },
+                                replySenderId = replyTarget?.senderId,
                             )
                         }
                     },
                     leadingIcon = { Icon(Icons.Rounded.Group, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     label = { Text(stringResource(R.string.social_chat_invite_room)) },
                 )
+            }
+        }
+
+        replyingTo?.let { target ->
+            val targetName = if (target.senderId == friendId) {
+                friendProfile?.displayName ?: stringResource(R.string.social_chat_title)
+            } else {
+                stringResource(R.string.social_you)
+            }
+            val preview = formatReplyPreview(context, target)
+            Surface(
+                color = Color(0xFF151820),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
+                        .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 10.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.social_replying_to, targetName),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = preview,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IconButton(
+                        onClick = { replyingTo = null },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.75f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
             }
         }
 
@@ -461,17 +759,38 @@ fun DirectChatScreen(
                     contentDescription = stringResource(R.string.social_share_any_song),
                 )
             }
-            FilledTonalIconButton(
-                enabled = !uploadingPhoto,
-                onClick = {
-                    photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                },
-                modifier = Modifier.size(44.dp),
-            ) {
-                Icon(
-                    Icons.Rounded.Image,
-                    contentDescription = stringResource(R.string.social_send_photo),
-                )
+            Box {
+                FilledTonalIconButton(
+                    enabled = !uploadingPhoto,
+                    onClick = { showPhotoMenu = true },
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.Image,
+                        contentDescription = stringResource(R.string.social_send_photo),
+                    )
+                }
+                DropdownMenu(
+                    expanded = showPhotoMenu,
+                    onDismissRequest = { showPhotoMenu = false },
+                ) {
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Rounded.PhotoCamera, contentDescription = null) },
+                        text = { Text(stringResource(R.string.social_camera)) },
+                        onClick = {
+                            showPhotoMenu = false
+                            launchCameraCapture()
+                        },
+                    )
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, contentDescription = null) },
+                        text = { Text(stringResource(R.string.social_gallery)) },
+                        onClick = {
+                            showPhotoMenu = false
+                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                    )
+                }
             }
             OutlinedTextField(
                 value = draft,
@@ -603,174 +922,417 @@ private fun ChatHeaderBar(
 }
 
 @Composable
+private fun QuotedReplyBox(
+    senderLabel: String?,
+    previewText: String,
+    tintColor: Color,
+    accentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = Color.Black.copy(alpha = 0.22f),
+        shape = RoundedCornerShape(10.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(accentColor)
+            )
+            Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
+                if (!senderLabel.isNullOrBlank()) {
+                    Text(
+                        text = senderLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = previewText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tintColor.copy(alpha = 0.80f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ChatBubble(
     message: DirectMessage,
     mine: Boolean,
+    replySenderLabel: String?,
+    onReply: () -> Unit,
+    onJumpToReply: (Long) -> Unit,
     onPlaySong: (String) -> Unit,
     onJoinRoom: (String) -> Unit,
     onOpenImage: (String) -> Unit,
+    onOpenViewOnce: (DirectMessage) -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     val hasImage = !message.imageUrl.isNullOrBlank()
     val hasSongCard = !message.songId.isNullOrBlank() && !message.songTitle.isNullOrBlank()
     val hasRoomCard = !message.roomCode.isNullOrBlank()
+    val hasReply = !message.replyPreview.isNullOrBlank()
+    var dragOffsetPx by remember(message.id) { mutableFloatStateOf(0f) }
+    var triggeredSwipeHaptic by remember(message.id) { mutableStateOf(false) }
 
     Box(
         contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        when {
-            hasImage -> {
-                val bubbleBg = if (mine) MaterialTheme.colorScheme.primaryContainer else Color(0xFF15171C)
-                val bubbleContent = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else Color.White
-                Surface(
-                    color = bubbleBg,
-                    contentColor = bubbleContent,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-                    shape = RoundedCornerShape(
-                        topStart = 18.dp,
-                        topEnd = 18.dp,
-                        bottomStart = if (mine) 18.dp else 4.dp,
-                        bottomEnd = if (mine) 4.dp else 18.dp,
-                    ),
-                    modifier = Modifier
-                        .widthIn(max = 264.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .clickable { onOpenImage(message.imageUrl!!) },
-                ) {
-                    Column {
-                        Box {
-                            AsyncImage(
-                                model = message.imageUrl,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 120.dp, max = 260.dp),
-                            )
-                            if (message.body.isBlank()) {
-                                Surface(
-                                    color = Color.Black.copy(alpha = 0.56f),
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(6.dp),
-                                ) {
-                                    MessageStatusFooter(
-                                        createdAt = message.createdAt,
-                                        deliveredAt = message.deliveredAt,
-                                        readAt = message.readAt,
-                                        mine = mine,
-                                        tintColor = Color.White,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    )
-                                }
+        modifier = Modifier
+            .fillMaxWidth()
+            .pointerInput(message.id) {
+                val threshold = 48.dp.toPx()
+                val maxDrag = 64.dp.toPx()
+                detectHorizontalDragGestures(
+                    onDragStart = { triggeredSwipeHaptic = false },
+                    onHorizontalDrag = { change, dragAmount ->
+                        if (dragAmount > 0f || dragOffsetPx > 0f) {
+                            change.consume()
+                            val next = (dragOffsetPx + dragAmount).coerceIn(0f, maxDrag)
+                            dragOffsetPx = next
+                            if (!triggeredSwipeHaptic && next >= threshold) {
+                                triggeredSwipeHaptic = true
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
                         }
-                        if (message.body.isNotBlank()) {
-                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                                Text(
-                                    text = message.body,
-                                    style = MaterialTheme.typography.bodyMedium,
+                    },
+                    onDragEnd = {
+                        if (dragOffsetPx >= threshold) {
+                            onReply()
+                        }
+                        dragOffsetPx = 0f
+                        triggeredSwipeHaptic = false
+                    },
+                    onDragCancel = {
+                        dragOffsetPx = 0f
+                        triggeredSwipeHaptic = false
+                    },
+                )
+            },
+    ) {
+        if (dragOffsetPx > 10f) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.Reply,
+                contentDescription = stringResource(R.string.social_reply_action),
+                tint = Color.White.copy(alpha = (dragOffsetPx / 120f).coerceIn(0.25f, 0.9f)),
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 4.dp)
+                    .size(20.dp),
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .offset { IntOffset(dragOffsetPx.roundToInt(), 0) }
+                .combinedClickable(
+                    onClick = {},
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onReply()
+                    },
+                ),
+        ) {
+            when {
+                hasImage && message.isViewOnce -> {
+                    val isOpened = !message.viewedAt.isNullOrBlank()
+                    val container = if (mine) MaterialTheme.colorScheme.primaryContainer else Color(0xFF171A21)
+                    val contentColor = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else Color.White
+                    val canOpen = !mine && !isOpened
+                    Surface(
+                        color = container,
+                        contentColor = contentColor,
+                        border = BorderStroke(
+                            1.dp,
+                            if (canOpen) ReadReceiptBlue.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.14f),
+                        ),
+                        shape = RoundedCornerShape(
+                            topStart = 18.dp,
+                            topEnd = 18.dp,
+                            bottomStart = if (mine) 18.dp else 4.dp,
+                            bottomEnd = if (mine) 4.dp else 18.dp,
+                        ),
+                        modifier = Modifier
+                            .widthIn(min = 180.dp, max = 265.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .combinedClickable(
+                                enabled = canOpen,
+                                onClick = { if (canOpen) onOpenViewOnce(message) },
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onReply()
+                                },
+                            ),
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            if (hasReply) {
+                                QuotedReplyBox(
+                                    senderLabel = replySenderLabel,
+                                    previewText = message.replyPreview!!,
+                                    tintColor = contentColor,
+                                    accentColor = if (mine) contentColor else ReadReceiptBlue,
+                                    onClick = { message.replyToId?.let(onJumpToReply) },
                                 )
-                                Box(modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
-                                    MessageStatusFooter(
-                                        createdAt = message.createdAt,
-                                        deliveredAt = message.deliveredAt,
-                                        readAt = message.readAt,
-                                        mine = mine,
-                                        tintColor = bubbleContent,
-                                        modifier = Modifier.align(Alignment.CenterEnd),
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = if (isOpened) Icons.Rounded.VisibilityOff else Icons.Rounded.LooksOne,
+                                    contentDescription = null,
+                                    tint = if (isOpened) contentColor.copy(alpha = 0.55f) else if (canOpen) ReadReceiptBlue else contentColor,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Text(
+                                    text = stringResource(
+                                        if (isOpened) R.string.social_view_once_opened else R.string.social_view_once_photo
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (canOpen) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isOpened) contentColor.copy(alpha = 0.65f) else contentColor,
+                                )
+                            }
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                MessageStatusFooter(
+                                    createdAt = message.createdAt,
+                                    deliveredAt = message.deliveredAt,
+                                    readAt = message.readAt,
+                                    mine = mine,
+                                    tintColor = contentColor,
+                                    modifier = Modifier.align(Alignment.CenterEnd),
+                                )
+                            }
+                        }
+                    }
+                }
+                hasImage -> {
+                    val bubbleBg = if (mine) MaterialTheme.colorScheme.primaryContainer else Color(0xFF15171C)
+                    val bubbleContent = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else Color.White
+                    Surface(
+                        color = bubbleBg,
+                        contentColor = bubbleContent,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                        shape = RoundedCornerShape(
+                            topStart = 18.dp,
+                            topEnd = 18.dp,
+                            bottomStart = if (mine) 18.dp else 4.dp,
+                            bottomEnd = if (mine) 4.dp else 18.dp,
+                        ),
+                        modifier = Modifier
+                            .widthIn(max = 264.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .combinedClickable(
+                                onClick = { onOpenImage(message.imageUrl!!) },
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onReply()
+                                },
+                            ),
+                    ) {
+                        Column {
+                            if (hasReply) {
+                                QuotedReplyBox(
+                                    senderLabel = replySenderLabel,
+                                    previewText = message.replyPreview!!,
+                                    tintColor = bubbleContent,
+                                    accentColor = if (mine) bubbleContent else ReadReceiptBlue,
+                                    onClick = { message.replyToId?.let(onJumpToReply) },
+                                    modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+                                )
+                            }
+                            Box {
+                                AsyncImage(
+                                    model = message.imageUrl,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 120.dp, max = 260.dp),
+                                )
+                                if (message.body.isBlank()) {
+                                    Surface(
+                                        color = Color.Black.copy(alpha = 0.56f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(6.dp),
+                                    ) {
+                                        MessageStatusFooter(
+                                            createdAt = message.createdAt,
+                                            deliveredAt = message.deliveredAt,
+                                            readAt = message.readAt,
+                                            mine = mine,
+                                            tintColor = Color.White,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            if (message.body.isNotBlank()) {
+                                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                    Text(
+                                        text = message.body,
+                                        style = MaterialTheme.typography.bodyMedium,
                                     )
+                                    Box(modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
+                                        MessageStatusFooter(
+                                            createdAt = message.createdAt,
+                                            deliveredAt = message.deliveredAt,
+                                            readAt = message.readAt,
+                                            mine = mine,
+                                            tintColor = bubbleContent,
+                                            modifier = Modifier.align(Alignment.CenterEnd),
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
-            hasSongCard -> {
-                RichMusicBubbleCard(
-                    songId = message.songId!!,
-                    title = message.songTitle!!,
-                    artist = message.songArtist,
-                    artwork = message.songArtwork,
-                    createdAt = message.createdAt,
-                    deliveredAt = message.deliveredAt,
-                    readAt = message.readAt,
-                    mine = mine,
-                    onPlay = { onPlaySong(message.songId) },
-                )
-            }
-            hasRoomCard -> {
-                Surface(
-                    color = Color(0xFF15171C),
-                    contentColor = Color.White,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-                    shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier.widthIn(max = 285.dp),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(14.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                hasSongCard -> {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.widthIn(min = 240.dp, max = 300.dp),
+                    ) {
+                        if (hasReply) {
+                            QuotedReplyBox(
+                                senderLabel = replySenderLabel,
+                                previewText = message.replyPreview!!,
+                                tintColor = Color.White,
+                                accentColor = ReadReceiptBlue,
+                                onClick = { message.replyToId?.let(onJumpToReply) },
+                            )
+                        }
+                        RichMusicBubbleCard(
+                            songId = message.songId!!,
+                            title = message.songTitle!!,
+                            artist = message.songArtist,
+                            artwork = message.songArtwork,
+                            createdAt = message.createdAt,
+                            deliveredAt = message.deliveredAt,
+                            readAt = message.readAt,
+                            mine = mine,
+                            onPlay = { onPlaySong(message.songId) },
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onReply()
+                            },
+                        )
+                    }
+                }
+                hasRoomCard -> {
+                    Surface(
+                        color = Color(0xFF15171C),
+                        contentColor = Color.White,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier.widthIn(max = 285.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(14.dp)) {
+                            if (hasReply) {
+                                QuotedReplyBox(
+                                    senderLabel = replySenderLabel,
+                                    previewText = message.replyPreview!!,
+                                    tintColor = Color.White,
+                                    accentColor = ReadReceiptBlue,
+                                    onClick = { message.replyToId?.let(onJumpToReply) },
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                                ) {
+                                    Icon(Icons.Rounded.Group, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                }
+                                Text(
+                                    text = stringResource(R.string.social_chat_room_invite_card),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            FilledTonalButton(
+                                onClick = { onJoinRoom(message.roomCode!!) },
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Icon(Icons.Rounded.Group, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                Text(stringResource(R.string.social_join_room))
+                            }
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                MessageStatusFooter(
+                                    createdAt = message.createdAt,
+                                    deliveredAt = message.deliveredAt,
+                                    readAt = message.readAt,
+                                    mine = mine,
+                                    tintColor = Color.White,
+                                    modifier = Modifier.align(Alignment.CenterEnd),
+                                )
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    val container = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest
+                    val contentColor = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                    Surface(
+                        color = container,
+                        contentColor = contentColor,
+                        shape = RoundedCornerShape(
+                            topStart = 18.dp,
+                            topEnd = 18.dp,
+                            bottomStart = if (mine) 18.dp else 4.dp,
+                            bottomEnd = if (mine) 4.dp else 18.dp,
+                        ),
+                        modifier = Modifier.widthIn(min = 76.dp, max = 285.dp),
+                    ) {
+                        Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp)) {
+                            if (hasReply) {
+                                QuotedReplyBox(
+                                    senderLabel = replySenderLabel,
+                                    previewText = message.replyPreview!!,
+                                    tintColor = contentColor,
+                                    accentColor = if (mine) contentColor else ReadReceiptBlue,
+                                    onClick = { message.replyToId?.let(onJumpToReply) },
+                                    modifier = Modifier.padding(bottom = 6.dp),
+                                )
                             }
                             Text(
-                                text = stringResource(R.string.social_chat_room_invite_card),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
+                                text = message.body,
+                                style = MaterialTheme.typography.bodyMedium,
                             )
-                        }
-                        FilledTonalButton(
-                            onClick = { onJoinRoom(message.roomCode!!) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(stringResource(R.string.social_join_room))
-                        }
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            MessageStatusFooter(
-                                createdAt = message.createdAt,
-                                deliveredAt = message.deliveredAt,
-                                readAt = message.readAt,
-                                mine = mine,
-                                tintColor = Color.White,
-                                modifier = Modifier.align(Alignment.CenterEnd),
-                            )
-                        }
-                    }
-                }
-            }
-            else -> {
-                val container = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest
-                val contentColor = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                Surface(
-                    color = container,
-                    contentColor = contentColor,
-                    shape = RoundedCornerShape(
-                        topStart = 18.dp,
-                        topEnd = 18.dp,
-                        bottomStart = if (mine) 18.dp else 4.dp,
-                        bottomEnd = if (mine) 4.dp else 18.dp,
-                    ),
-                    modifier = Modifier.widthIn(min = 76.dp, max = 285.dp),
-                ) {
-                    Column(modifier = Modifier.padding(start = 14.dp, end = 12.dp, top = 8.dp, bottom = 6.dp)) {
-                        Text(
-                            text = message.body,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Box(modifier = Modifier.align(Alignment.End).padding(top = 2.dp)) {
-                            MessageStatusFooter(
-                                createdAt = message.createdAt,
-                                deliveredAt = message.deliveredAt,
-                                readAt = message.readAt,
-                                mine = mine,
-                                tintColor = contentColor,
-                            )
+                            Box(modifier = Modifier.align(Alignment.End).padding(top = 2.dp)) {
+                                MessageStatusFooter(
+                                    createdAt = message.createdAt,
+                                    deliveredAt = message.deliveredAt,
+                                    readAt = message.readAt,
+                                    mine = mine,
+                                    tintColor = contentColor,
+                                )
+                            }
                         }
                     }
                 }
@@ -837,6 +1399,7 @@ private fun RichMusicBubbleCard(
     readAt: String?,
     mine: Boolean,
     onPlay: () -> Unit,
+    onLongClick: () -> Unit = {},
 ) {
     val gradient = Brush.linearGradient(
         listOf(
@@ -852,7 +1415,10 @@ private fun RichMusicBubbleCard(
             .widthIn(min = 240.dp, max = 300.dp)
             .clip(RoundedCornerShape(22.dp))
             .background(gradient)
-            .clickable(onClick = onPlay),
+            .combinedClickable(
+                onClick = onPlay,
+                onLongClick = onLongClick,
+            ),
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(

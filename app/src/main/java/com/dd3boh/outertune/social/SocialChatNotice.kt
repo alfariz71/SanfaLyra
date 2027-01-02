@@ -87,6 +87,8 @@ object SocialChatNotice {
         val preview = when {
             !message.roomCode.isNullOrBlank() ->
                 context.getString(R.string.social_notif_room_invite, senderName)
+            !message.imageUrl.isNullOrBlank() && message.isViewOnce ->
+                context.getString(R.string.social_notif_view_once_photo)
             !message.imageUrl.isNullOrBlank() ->
                 context.getString(R.string.social_notif_photo_share)
             !message.songTitle.isNullOrBlank() && message.body.isBlank() ->

@@ -2134,7 +2134,8 @@ fun BottomSheetPlayer(
                                         .named(stringResource(R.string.widget_previous)),
                                     color = onBackgroundColor,
                                     onClick = {
-                                        playerConnection.loadQueueIfEmpty().seekToPrevious()
+                                        videoSession?.skipToPrevious(playerConnection)
+                                            ?: playerConnection.loadQueueIfEmpty().seekToPrevious()
                                         haptic.felt(Feel.FIRM, HapticFeedbackType.SegmentFrequentTick)
                                     }
                                 )
@@ -2227,7 +2228,7 @@ fun BottomSheetPlayer(
                                     onClick = {
                                         // Cold start: the restored queue is only in the queue board until
                                         // something loads it into the player, same as Previous and Play above.
-                                        playerConnection.skipToNext()
+                                        videoSession?.skipToNext(playerConnection) ?: playerConnection.skipToNext()
                                         haptic.felt(Feel.FIRM, HapticFeedbackType.SegmentFrequentTick)
                                     }
                                 )

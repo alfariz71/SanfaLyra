@@ -1177,16 +1177,11 @@ object YTPlayerUtils {
 
             // VISIONOS/IOS serve 0 muxed streams: allow adaptive video + companion audio when preferMuxed is set
             val candidates = if (preferMuxed) (muxed + adaptiveVideo) else (adaptiveVideo + muxed)
-            val skipHeadProbe = client == YouTubeClient.VISIONOS || client == YouTubeClient.VISIONOS_1_04
             for (fmt in candidates.take(3)) {
                 val directUrl = fmt.url?.takeIf { it.isNotBlank() }
                 val url = directUrl ?: findUrlOrNull(fmt, targetId) ?: continue
-                val ok = if (skipHeadProbe && directUrl != null) {
-                    true
-                } else {
-                    val status = streamStatus(url)
-                    status != null && status in 200..299
-                }
+                val status = streamStatus(url)
+                val ok = status != null && status in 200..299
                 if (ok) {
                     val w = fmt.width ?: 16
                     val h = fmt.height ?: 9

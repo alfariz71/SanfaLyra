@@ -166,6 +166,11 @@ data class DirectMessage(
     @SerialName("image_url") val imageUrl: String? = null,
     @SerialName("delivered_at") val deliveredAt: String? = null,
     @SerialName("read_at") val readAt: String? = null,
+    @SerialName("reply_to_id") val replyToId: Long? = null,
+    @SerialName("reply_preview") val replyPreview: String? = null,
+    @SerialName("reply_sender_id") val replySenderId: String? = null,
+    @SerialName("is_view_once") val isViewOnce: Boolean = false,
+    @SerialName("viewed_at") val viewedAt: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
 )
 

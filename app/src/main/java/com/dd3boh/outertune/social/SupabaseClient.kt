@@ -666,6 +666,10 @@ class SupabaseClient(private val context: Context) {
         songArtwork: String? = null,
         roomCode: String? = null,
         imageUrl: String? = null,
+        replyToId: Long? = null,
+        replyPreview: String? = null,
+        replySenderId: String? = null,
+        isViewOnce: Boolean = false,
     ): Result<DirectMessage> = withAuthRequest(
         buildRequest = { sess ->
             val payload = buildJsonObject {
@@ -678,6 +682,10 @@ class SupabaseClient(private val context: Context) {
                 if (!songArtwork.isNullOrBlank()) put("song_artwork", songArtwork)
                 if (!roomCode.isNullOrBlank()) put("room_code", roomCode)
                 if (!imageUrl.isNullOrBlank()) put("image_url", imageUrl)
+                if (replyToId != null && replyToId > 0L) put("reply_to_id", replyToId)
+                if (!replyPreview.isNullOrBlank()) put("reply_preview", replyPreview.trim().take(160))
+                if (!replySenderId.isNullOrBlank()) put("reply_sender_id", replySenderId)
+                if (isViewOnce) put("is_view_once", true)
             }
             Request.Builder()
                 .url(restUrl("direct_messages"))
@@ -686,6 +694,27 @@ class SupabaseClient(private val context: Context) {
                 .build()
         },
         parse = { raw -> json.decodeFromString<List<DirectMessage>>(raw).first() },
+    )
+
+    suspend fun markDirectMessageViewed(messageId: Long): Result<Unit> = withAuthRequest(
+        buildRequest = { sess ->
+            val payload = buildJsonObject { put("viewed_at", nowIsoUtc()) }
+            Request.Builder()
+                .url(
+                    restUrl(
+                        "direct_messages",
+                        mapOf(
+                            "id" to "eq.$messageId",
+                            "receiver_id" to "eq.${sess.userId}",
+                            "viewed_at" to "is.null",
+                        )
+                    )
+                )
+                .supabaseHeaders(sess.accessToken, "return=minimal")
+                .patch(payload.toString().toRequestBody(jsonMedia))
+                .build()
+        },
+        parse = { },
     )
 
     suspend fun markConversationRead(friendId: String): Result<Unit> = withAuthRequest(
