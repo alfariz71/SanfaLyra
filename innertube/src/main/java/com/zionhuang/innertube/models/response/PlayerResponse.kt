@@ -24,7 +24,39 @@ data class PlayerResponse(
      */
     val adPlacements: List<JsonObject>? = null,
     val adSlots: List<JsonObject>? = null,
+    val captions: Captions? = null,
 ) {
+    @Serializable
+    data class Captions(
+        @SerialName("playerCaptionsTracklistRenderer")
+        val playerCaptionsTracklistRenderer: PlayerCaptionsTracklistRenderer? = null,
+    ) {
+        @Serializable
+        data class PlayerCaptionsTracklistRenderer(
+            @SerialName("captionTracks")
+            val captionTracks: List<CaptionTrackDto>? = null,
+        ) {
+            @Serializable
+            data class CaptionTrackDto(
+                val baseUrl: String? = null,
+                val name: CaptionName? = null,
+                val languageCode: String? = null,
+                val kind: String? = null,
+                val isTranslatable: Boolean? = null,
+            )
+
+            @Serializable
+            data class CaptionName(
+                val simpleText: String? = null,
+                val runs: List<CaptionRun>? = null,
+            )
+
+            @Serializable
+            data class CaptionRun(
+                val text: String? = null,
+            )
+        }
+    }
     @Serializable
     data class PlayabilityStatus(
         val status: String,

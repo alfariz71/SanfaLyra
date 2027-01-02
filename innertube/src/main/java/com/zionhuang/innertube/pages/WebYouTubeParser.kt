@@ -5,6 +5,7 @@ import com.zionhuang.innertube.models.ArtistItem
 import com.zionhuang.innertube.models.BrowseEndpoint
 import com.zionhuang.innertube.models.PlaylistItem
 import com.zionhuang.innertube.models.SongItem
+import com.zionhuang.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.Companion.MUSIC_VIDEO_TYPE_ATV
 import com.zionhuang.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.Companion.MUSIC_VIDEO_TYPE_PODCAST_EPISODE
 import com.zionhuang.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.Companion.MUSIC_VIDEO_TYPE_UGC
 import com.zionhuang.innertube.models.YTItem
@@ -18,6 +19,7 @@ import kotlinx.serialization.json.jsonPrimitive
 internal object WebYouTubeParser {
 
     const val WEB_PREFIX = "WEB:"
+    const val WEB_PODCAST_PREFIX = "WEB_POD:"
     const val WEB_CHANNEL_PREFIX = "WEB_CHANNEL:"
     const val WEB_VIDEOS_PARAMS = "EgZ2aWRlb3PyBgQKAjoA"
 
@@ -117,16 +119,63 @@ internal object WebYouTubeParser {
         }
 
         return SearchResult(
-            items = items.distinctBy { it.id },
+            items = items.distinctBy { it.id }.let { list ->
+                if (asPodcast) list.filter(::isLikelyPodcastItem) else list
+            },
             continuation = continuation?.let { "$WEB_PREFIX$it" },
         )
+    }
+
+    private val podcastKeywords = listOf(
+        "podcast", "episode", "eps", "ep.", "ep ", "storytelling",
+        "cerita", "horor", "horror", "talkshow", "talk show", "obrolan",
+        "diskusi", "interview", "wawancara", "bintang tamu", "curhat",
+    )
+
+    private val musicNoisePatterns = listOf(
+        "official music video", "official lyric video", "official audio",
+        "official video", "lyric video", "lyrics video", "video lirik",
+        "lirik lagu", "(lyrics)", "[lyrics]", "(lirik)", "[lirik]",
+        "(mv)", "[mv]", "m/v", "karaoke", "instrumental",
+    )
+
+    fun isMusicTrackNoise(item: SongItem): Boolean {
+        if (item.musicVideoType == MUSIC_VIDEO_TYPE_ATV || item.album != null) return true
+        val artistNames = item.artists.joinToString(" ") { it.name }
+        if (item.artists.any { it.name.trim().endsWith("- Topic", ignoreCase = true) }) return true
+        val combined = "${item.title} $artistNames".lowercase()
+        return musicNoisePatterns.any { it in combined }
+    }
+
+    private fun isLikelyPodcastItem(item: YTItem): Boolean = when (item) {
+        is ArtistItem -> true
+        is PlaylistItem -> true
+        is SongItem -> {
+            if (isMusicTrackNoise(item)) {
+                false
+            } else {
+                val dur = item.duration ?: 0
+                val combined = "${item.title} ${item.artists.joinToString(" ") { it.name }}".lowercase()
+                dur >= 600 || (dur >= 180 && podcastKeywords.any { it in combined })
+            }
+        }
+        else -> false
     }
 
     private fun parseSearchEntry(entry: JsonObject, asPodcast: Boolean): YTItem? {
         entry["videoRenderer"]?.asObj()?.let { return parseVideoRenderer(it, asPodcast) }
         entry["channelRenderer"]?.asObj()?.let { return parseChannelRenderer(it) }
-        entry["playlistRenderer"]?.asObj()?.let { return parsePlaylistRenderer(it) }
-        entry["lockupViewModel"]?.asObj()?.let { return parseLockupViewModel(it, forcePodcast = asPodcast) }
+        entry["playlistRenderer"]?.asObj()?.let { if (!asPodcast) return parsePlaylistRenderer(it) else return null }
+        entry["lockupViewModel"]?.asObj()?.let { lockup ->
+            val contentType = lockup["contentType"]?.str().orEmpty()
+            if (asPodcast && contentType == "LOCKUP_CONTENT_TYPE_PLAYLIST") {
+                val metaTitle = lockup["metadata"]?.asObj()
+                    ?.get("lockupMetadataViewModel")?.asObj()
+                    ?.get("title")?.asObj()?.get("content")?.str().orEmpty().lowercase()
+                if (podcastKeywords.none { it in metaTitle }) return null
+            }
+            return parseLockupViewModel(lockup, forcePodcast = asPodcast)
+        }
         return null
     }
 
@@ -144,6 +193,7 @@ internal object WebYouTubeParser {
             .mapNotNull { it.asObj()?.get("metadataBadgeRenderer")?.asObj()?.get("label")?.str() }
             .joinToString(" ").uppercase()
         val lengthText = readText(v["lengthText"])
+        val publishedTime = readText(v["publishedTimeText"])?.trim()?.takeIf { it.isNotEmpty() }
         val duration = parseDurationSeconds(lengthText)
         if (duration == null && ("LIVE" in badgesText || "UPCOMING" in badgesText || lengthText.isNullOrBlank())) {
             val overlays = v["thumbnailOverlays"]?.asArr().orEmpty()
@@ -160,6 +210,7 @@ internal object WebYouTubeParser {
                 asPodcast = asPodcast || overlayDuration >= 900,
                 fallbackChannelName = fallbackChannelName,
                 fallbackChannelId = fallbackChannelId,
+                publishedTime = publishedTime,
             )
         }
 
@@ -172,6 +223,7 @@ internal object WebYouTubeParser {
             asPodcast = asPodcast || (duration != null && duration >= 900),
             fallbackChannelName = fallbackChannelName,
             fallbackChannelId = fallbackChannelId,
+            publishedTime = publishedTime,
         )
     }
 
@@ -184,6 +236,7 @@ internal object WebYouTubeParser {
         asPodcast: Boolean,
         fallbackChannelName: String?,
         fallbackChannelId: String?,
+        publishedTime: String? = null,
     ): SongItem? {
         val runs = ownerObj?.asObj()?.get("runs")?.asArr()
         val firstRun = runs?.firstOrNull()?.asObj()
@@ -205,6 +258,7 @@ internal object WebYouTubeParser {
             duration = duration,
             thumbnail = thumb,
             musicVideoType = if (asPodcast) MUSIC_VIDEO_TYPE_PODCAST_EPISODE else MUSIC_VIDEO_TYPE_UGC,
+            publishedTime = publishedTime,
         )
     }
 
@@ -321,6 +375,11 @@ internal object WebYouTubeParser {
             lockup["contentImage"]?.asObj()?.get("thumbnailViewModel")?.asObj()?.get("image")
         ) ?: "https://i.ytimg.com/vi/$contentId/hqdefault.jpg"
 
+        val publishedTime = metaRows.flatMap { row ->
+            row.asObj()?.get("metadataParts")?.asArr().orEmpty()
+                .mapNotNull { it.asObj()?.get("text")?.asObj()?.get("content")?.str()?.trim() }
+        }.firstOrNull(::looksLikePublishedTime)
+
         return SongItem(
             id = contentId,
             title = title,
@@ -333,6 +392,7 @@ internal object WebYouTubeParser {
             } else {
                 MUSIC_VIDEO_TYPE_UGC
             },
+            publishedTime = publishedTime,
         )
     }
 
@@ -438,7 +498,7 @@ internal object WebYouTubeParser {
         )
     }
 
-    fun parseWatchNextRelated(root: JsonObject): NextResult? {
+    fun parseWatchNextRelated(root: JsonObject, excludeMusic: Boolean = false): NextResult? {
         val secondary = root["contents"]?.asObj()
             ?.get("twoColumnWatchNextResults")?.asObj()
             ?.get("secondaryResults")?.asObj()
@@ -480,15 +540,18 @@ internal object WebYouTubeParser {
             }
         }
 
-        if (items.isEmpty()) return null
+        val filtered = items.distinctBy { it.id }.let { list ->
+            if (excludeMusic) list.filterNot(::isMusicTrackNoise).ifEmpty { list } else list
+        }
+        if (filtered.isEmpty()) return null
         return NextResult(
             title = "Up Next",
-            items = items.distinctBy { it.id },
+            items = filtered,
             currentIndex = 0,
             lyricsEndpoint = null,
             relatedEndpoint = null,
             continuation = continuation?.let { "$WEB_PREFIX$it" },
-            endpoint = com.zionhuang.innertube.models.WatchEndpoint(videoId = items.first().id),
+            endpoint = com.zionhuang.innertube.models.WatchEndpoint(videoId = filtered.first().id),
         )
     }
 
@@ -496,6 +559,7 @@ internal object WebYouTubeParser {
         val videoId = c["videoId"]?.str()?.takeIf { it.isNotBlank() } ?: return null
         val title = readText(c["title"])?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val duration = parseDurationSeconds(readText(c["lengthText"])) ?: return null
+        val publishedTime = readText(c["publishedTimeText"])?.trim()?.takeIf { it.isNotEmpty() }
         return buildSongItem(
             videoId = videoId,
             title = title,
@@ -505,6 +569,7 @@ internal object WebYouTubeParser {
             asPodcast = duration >= 900,
             fallbackChannelName = null,
             fallbackChannelId = null,
+            publishedTime = publishedTime,
         )
     }
 
@@ -627,6 +692,14 @@ internal object WebYouTubeParser {
         val runs = obj["runs"]?.asArr() ?: return null
         val joined = runs.mapNotNull { it.asObj()?.get("text")?.str() }.joinToString("")
         return joined.ifEmpty { null }
+    }
+
+    private fun looksLikePublishedTime(text: String): Boolean {
+        val lower = text.lowercase()
+        return ("yang lalu" in lower || " ago" in lower || "streamed" in lower || "premiered" in lower || "tayang" in lower) &&
+            "ditonton" !in lower &&
+            "views" !in lower &&
+            "watching" !in lower
     }
 
     private fun looksLikeViewOrDate(text: String): Boolean {

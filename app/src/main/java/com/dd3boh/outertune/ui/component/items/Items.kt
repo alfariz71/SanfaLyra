@@ -687,6 +687,99 @@ fun YouTubeGridItem(
 )
 
 @Composable
+fun YouTubeVideoCard(
+    item: SongItem,
+    modifier: Modifier = Modifier,
+    isActive: Boolean = false,
+    isPlaying: Boolean = false,
+    fillMaxWidth: Boolean = false,
+    trailingContent: (@Composable RowScope.() -> Unit)? = null,
+) {
+    val thumbShape = RoundedCornerShape(12.dp)
+    val durationLabel = remember(item.duration) {
+        item.duration?.takeIf { it > 0 }?.let { makeTimeString(it * 1000L) }
+    }
+    Column(
+        modifier = if (fillMaxWidth) {
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        } else {
+            modifier
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .width(248.dp)
+        }
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(thumbShape)
+                .background(MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp))
+        ) {
+            ItemThumbnail(
+                thumbnailUrl = item.thumbnail,
+                isActive = isActive,
+                isPlaying = isPlaying,
+                shape = thumbShape,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            if (!durationLabel.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.Black.copy(alpha = 0.78f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = durationLabel,
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            verticalAlignment = Alignment.Top,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.title,
+                    style = if (fillMaxWidth) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val channelPart = item.artists.joinToString { it.name }.takeIf { it.isNotBlank() }
+                val releasePart = item.publishedTime?.takeIf { it.isNotBlank() }
+                val channelLine = listOfNotNull(channelPart, releasePart).joinToString(" • ")
+                if (channelLine.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = channelLine,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (trailingContent != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    trailingContent()
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun YouTubeCardItem(
     item: RecentActivityEntity,
     modifier: Modifier = Modifier,

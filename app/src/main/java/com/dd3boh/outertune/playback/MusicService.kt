@@ -6688,6 +6688,11 @@ class MusicService : MediaLibraryService(),
         if (mediaItem != null) {
             PlayHealth.thisRun.song(if (isCasting) "a cast receiver" else SoundRoute.read(this))
             Log.i(TAG, "health: ${PlayHealth.thisRun.describe(SystemClock.elapsedRealtime())}")
+            mediaItem.metadata?.takeIf { it.isYouTubeVideo }?.let { ytMeta ->
+                CoroutineScope(Dispatchers.IO).launch {
+                    com.dd3boh.outertune.utils.WatchedYouTubeHistory.record(filesDir, ytMeta)
+                }
+            }
         }
         // A play on the phone is closed by what the phone's own player reports, and it reports nothing while casting:
         // a cast play is followed and closed by the service itself (castTransition, 0.13.5). Before, a cast left no

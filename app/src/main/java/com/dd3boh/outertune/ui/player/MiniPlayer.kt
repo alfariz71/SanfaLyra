@@ -103,7 +103,9 @@ fun MiniPlayer(
     expandFocusRequester: FocusRequester = remember { FocusRequester() },
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
+    val videoSession = LocalVideoSession.current
     val isPlaying by playerConnection.isPlaying.collectAsState()
+    val effectiveIsPlaying = videoSession?.isPlayingNow(isPlaying) ?: isPlaying
     val playbackState by playerConnection.playbackState.collectAsState()
     val error by playerConnection.error.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
@@ -231,14 +233,14 @@ fun MiniPlayer(
                         onClick = {
                             // Same three-tap bug as the full player. The connection loads the saved queue
                             // into an empty player, then prepares, rewinds when ended, and plays.
-                            playerConnection.togglePlayPause()
+                            videoSession?.togglePlayback(playerConnection) ?: playerConnection.togglePlayPause()
                         }
                     ) {
                         Icon(
                             imageVector = when {
                                 muteButton -> if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp
                                 playbackState == Player.STATE_ENDED -> Icons.Rounded.Replay
-                                isPlaying -> Icons.Rounded.Pause
+                                effectiveIsPlaying -> Icons.Rounded.Pause
                                 else -> Icons.Rounded.PlayArrow
                             },
                             tint = iconButtonColor,
@@ -247,7 +249,7 @@ fun MiniPlayer(
                             // them. They are named as the widget names its own.
                             contentDescription = when {
                                 muteButton -> stringResource(if (muted) R.string.together_unmute else R.string.together_mute)
-                                else -> stringResource(if (isPlaying) R.string.widget_pause else R.string.widget_play)
+                                else -> stringResource(if (effectiveIsPlaying) R.string.widget_pause else R.string.widget_play)
                             }
                         )
                     }

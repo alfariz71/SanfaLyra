@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.LyricsTimingKey
 import com.dd3boh.outertune.db.entities.LyricsEntity.Companion.uninitializedLyric
+import com.dd3boh.outertune.lyrics.CcSubtitleHelper
 import com.dd3boh.outertune.lyrics.LyricsTiming
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.playback.PlayerConnection
@@ -89,25 +90,70 @@ internal fun rememberLiveLyricsState(
     mediaMetadata: MediaMetadata?,
     active: Boolean,
     overridePositionMs: Long? = null,
+    isCcMode: Boolean = false,
+    preferredCcLang: String = "",
 ): LiveLyricsSnapshot {
     val songId = mediaMetadata?.id
     val playerLyrics by playerConnection.currentLyrics.collectAsState(initial = null)
     val timingSaved by rememberPreference(LyricsTimingKey, "")
     val shiftMs = remember(timingSaved, songId) { LyricsTiming.shiftOf(timingSaved, songId) }
+    val videoSession = LocalVideoSession.current
 
     var polledPositionMs by remember(songId) {
         mutableLongStateOf(playerConnection.player.currentPosition.coerceAtLeast(0L))
     }
 
-    LaunchedEffect(active, songId, overridePositionMs) {
+    var ccLoading by remember(songId, isCcMode, preferredCcLang) { mutableStateOf(false) }
+    var ccLines by remember(songId, isCcMode, preferredCcLang) { mutableStateOf<List<LyricLine>>(emptyList()) }
+    var ccResolved by remember(songId, isCcMode, preferredCcLang) { mutableStateOf(false) }
+
+    LaunchedEffect(active, isCcMode, songId, preferredCcLang) {
+        if (!active || !isCcMode || songId.isNullOrBlank()) return@LaunchedEffect
+        ccLoading = true
+        ccResolved = false
+        ccLines = CcSubtitleHelper.loadLines(songId, preferredCcLang)
+        ccLoading = false
+        ccResolved = true
+    }
+
+    LaunchedEffect(active, songId, overridePositionMs, videoSession?.isStandaloneActive) {
         if (!active || overridePositionMs != null) return@LaunchedEffect
         while (isActive) {
-            polledPositionMs = playerConnection.player.currentPosition.coerceAtLeast(0L)
+            polledPositionMs = if (videoSession?.isStandaloneActive == true) {
+                (videoSession.exoPlayer?.currentPosition ?: 0L).coerceAtLeast(0L)
+            } else {
+                playerConnection.player.currentPosition.coerceAtLeast(0L)
+            }
             delay(120L)
         }
     }
 
     val effectivePositionMs = (overridePositionMs ?: polledPositionMs) + shiftMs
+    if (isCcMode) {
+        if (ccLoading || !ccResolved) {
+            return LiveLyricsSnapshot(
+                isLoading = active && songId != null,
+                isNotFound = false,
+                syncedLines = emptyList(),
+                unsyncedLines = emptyList(),
+                currentIndex = -1,
+                activeText = null,
+                translationText = null,
+            )
+        }
+        val idx = if (ccLines.isEmpty()) -1 else findCurrentLineIndex(ccLines, effectivePositionMs)
+        val main = ccLines.getOrNull(idx)?.text?.takeIf { it.isNotBlank() }
+        return LiveLyricsSnapshot(
+            isLoading = false,
+            isNotFound = ccLines.isEmpty(),
+            syncedLines = ccLines,
+            unsyncedLines = emptyList(),
+            currentIndex = idx,
+            activeText = main,
+            translationText = null,
+        )
+    }
+
     val matchingPair = playerLyrics?.takeIf { songId != null && it.first == songId }
     if (matchingPair == null) {
         return LiveLyricsSnapshot(
@@ -367,8 +413,9 @@ internal fun VideoLyricSubtitleOverlay(
 }
 
 /**
- * Combines [VideoPlayerStage] with [VideoInlineLyricsPane] (in tall Portrait) or
- * live subtitle overlay (in Landscape / compact height) without restarting the video player.
+ * Combines [VideoPlayerStage] with [VideoInlineLyricsPane] (in tall Portrait for music) or
+ * transparent live subtitle overlay (in CC mode for YouTube/Podcast, Landscape, or compact height)
+ * without restarting the video player.
  */
 @Composable
 internal fun VideoStageWithLyrics(
@@ -379,6 +426,8 @@ internal fun VideoStageWithLyrics(
     onToggleLyrics: () -> Unit,
     onSwitchToAudio: () -> Unit,
     onBackgroundColor: Color,
+    isCcMode: Boolean = false,
+    preferredCcLang: String = "",
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(
@@ -386,7 +435,7 @@ internal fun VideoStageWithLyrics(
         modifier = modifier
     ) {
         val availableHeight = maxHeight
-        val tallEnoughForSplit = availableHeight >= 310.dp
+        val tallEnoughForSplit = availableHeight >= 310.dp && !isCcMode
         if (tallEnoughForSplit) {
             Column(
                 verticalArrangement = if (showLyrics) Arrangement.Top else Arrangement.Center,
@@ -401,6 +450,8 @@ internal fun VideoStageWithLyrics(
                     showLyrics = showLyrics,
                     onToggleLyrics = onToggleLyrics,
                     showSubtitleInStage = false,
+                    isCcMode = false,
+                    preferredCcLang = preferredCcLang,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = if (showLyrics) availableHeight * 0.56f else availableHeight)
@@ -410,6 +461,7 @@ internal fun VideoStageWithLyrics(
                         playerConnection = playerConnection,
                         mediaMetadata = mediaMetadata,
                         active = isSheetExpanded,
+                        isCcMode = false,
                     )
                     Spacer(Modifier.height(6.dp))
                     VideoInlineLyricsPane(
@@ -433,6 +485,8 @@ internal fun VideoStageWithLyrics(
                 showLyrics = showLyrics,
                 onToggleLyrics = onToggleLyrics,
                 showSubtitleInStage = showLyrics,
+                isCcMode = isCcMode,
+                preferredCcLang = preferredCcLang,
                 modifier = Modifier.fillMaxSize()
             )
         }

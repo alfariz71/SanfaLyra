@@ -2,6 +2,9 @@ package com.zionhuang.innertube.pages
 
 import com.zionhuang.innertube.models.CommentItem
 import com.zionhuang.innertube.models.CommentsPage
+import com.zionhuang.innertube.models.SubtitleCue
+import com.zionhuang.innertube.models.VideoEngagementStats
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -307,4 +310,141 @@ internal object CommentsPageParser {
     private fun JsonElement?.asArrayOrNull(): JsonArray? = this as? JsonArray
     private fun JsonElement?.asPrimitiveOrNull(): JsonPrimitive? = this as? JsonPrimitive
     private fun JsonElement?.strOrNull(): String? = (this as? JsonPrimitive)?.contentOrNull
+
+    fun extractEngagementStats(root: JsonObject): VideoEngagementStats {
+        val commentCount = extractInitialPanel(root).totalCountText
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+
+        var likeCount: String? = null
+        var publishedTime: String? = null
+
+        val primaryResults = root["contents"]?.asObjectOrNull()
+            ?.get("twoColumnWatchNextResults")?.asObjectOrNull()
+            ?.get("results")?.asObjectOrNull()
+            ?.get("results")?.asObjectOrNull()
+            ?.get("contents")?.asArrayOrNull()
+            .orEmpty()
+
+        for (el in primaryResults) {
+            val obj = el.asObjectOrNull() ?: continue
+            val primary = obj["videoPrimaryInfoRenderer"]?.asObjectOrNull() ?: continue
+            publishedTime = primary["relativeDateText"]?.readRunsText()?.trim()?.takeIf { it.isNotEmpty() }
+                ?: primary["dateText"]?.readRunsText()?.trim()?.takeIf { it.isNotEmpty() }
+                ?: publishedTime
+
+            val topButtons = primary["videoActions"]?.asObjectOrNull()
+                ?.get("menuRenderer")?.asObjectOrNull()
+                ?.get("topLevelButtons")?.asArrayOrNull()
+                .orEmpty()
+            for (btnEl in topButtons) {
+                val btnObj = btnEl.asObjectOrNull() ?: continue
+                val vm = btnObj["segmentedLikeDislikeButtonViewModel"]?.asObjectOrNull()
+                    ?.get("likeButtonViewModel")?.asObjectOrNull()
+                val toggle = vm?.get("toggleButtonViewModel")?.asObjectOrNull()
+                    ?.get("toggleButtonViewModel")?.asObjectOrNull()
+                val title = toggle?.get("defaultButtonViewModel")?.asObjectOrNull()
+                    ?.get("buttonViewModel")?.asObjectOrNull()
+                    ?.get("title")?.strOrNull()
+                    ?: toggle?.get("toggledButtonViewModel")?.asObjectOrNull()
+                        ?.get("buttonViewModel")?.asObjectOrNull()
+                        ?.get("title")?.strOrNull()
+                    ?: btnObj["segmentedLikeDislikeButtonRenderer"]?.asObjectOrNull()
+                        ?.get("likeButton")?.asObjectOrNull()
+                        ?.get("toggleButtonRenderer")?.asObjectOrNull()
+                        ?.get("defaultText")?.readRunsText()
+                    ?: btnObj["toggleButtonRenderer"]?.asObjectOrNull()
+                        ?.get("defaultText")?.readRunsText()
+                val clean = cleanLikeCount(title)
+                if (clean != null) {
+                    likeCount = clean
+                    break
+                }
+            }
+        }
+
+        // Fallback: entity mutations sometimes carry likeCountEntity when buttonViewModel omits title
+        if (likeCount == null) {
+            val mutations = root["frameworkUpdates"]?.asObjectOrNull()
+                ?.get("entityBatchUpdate")?.asObjectOrNull()
+                ?.get("mutations")?.asArrayOrNull()
+                .orEmpty()
+            for (mut in mutations) {
+                val likeEntity = mut.asObjectOrNull()
+                    ?.get("payload")?.asObjectOrNull()
+                    ?.get("likeCountEntity")?.asObjectOrNull() ?: continue
+                val text = likeEntity["likeCountIfDisliked"]?.readRunsText()
+                    ?: likeEntity["likeCountIfLiked"]?.readRunsText()
+                val clean = cleanLikeCount(text)
+                if (clean != null) {
+                    likeCount = clean
+                    break
+                }
+            }
+        }
+
+        return VideoEngagementStats(
+            likeCountText = likeCount,
+            commentCountText = commentCount,
+            publishedTimeText = publishedTime,
+        )
+    }
+
+    private fun cleanLikeCount(raw: String?): String? {
+        val text = raw?.trim().orEmpty()
+        if (text.isEmpty() || !text.any { it.isDigit() }) return null
+        val lower = text.lowercase()
+        if (lower == "like" || lower == "suka" || lower == "0") return null
+        return text
+    }
+
+    fun parseSubtitleJson3(raw: String): List<SubtitleCue> {
+        val root = runCatching { Json.parseToJsonElement(raw).asObjectOrNull() }.getOrNull() ?: return emptyList()
+        val events = root["events"]?.asArrayOrNull() ?: return emptyList()
+        val cues = mutableListOf<SubtitleCue>()
+        for (ev in events) {
+            val obj = ev.asObjectOrNull() ?: continue
+            val startMs = obj["tStartMs"]?.asPrimitiveOrNull()?.contentOrNull?.toLongOrNull() ?: continue
+            val durMs = obj["dDurationMs"]?.asPrimitiveOrNull()?.contentOrNull?.toLongOrNull() ?: 3_000L
+            val segs = obj["segs"]?.asArrayOrNull() ?: continue
+            val text = buildString {
+                for (s in segs) {
+                    append(s.asObjectOrNull()?.get("utf8")?.strOrNull().orEmpty())
+                }
+            }.replace('\n', ' ').replace(Regex("\\s+"), " ").trim()
+            if (text.isNotEmpty() && text != "♪") {
+                cues += SubtitleCue(
+                    startMs = startMs,
+                    endMs = (startMs + durMs.coerceAtLeast(800L)),
+                    text = text,
+                )
+            }
+        }
+        return cues
+    }
+
+    fun parseSubtitleXml(raw: String): List<SubtitleCue> {
+        val pattern = Regex("""<text\s+start="([0-9.]+)"(?:\s+dur="([0-9.]+)")?[^>]*>(.*?)</text>""", RegexOption.DOT_MATCHES_ALL)
+        return pattern.findAll(raw).mapNotNull { match ->
+            val startSec = match.groupValues[1].toDoubleOrNull() ?: return@mapNotNull null
+            val durSec = match.groupValues[2].toDoubleOrNull() ?: 3.0
+            val decoded = decodeXmlEntities(match.groupValues[3])
+                .replace(Regex("<[^>]+>"), " ")
+                .replace('\n', ' ')
+                .replace(Regex("\\s+"), " ")
+                .trim()
+            if (decoded.isEmpty()) return@mapNotNull null
+            val startMs = (startSec * 1000.0).toLong()
+            val endMs = startMs + (durSec * 1000.0).toLong().coerceAtLeast(800L)
+            SubtitleCue(startMs = startMs, endMs = endMs, text = decoded)
+        }.toList()
+    }
+
+    private fun decodeXmlEntities(text: String): String =
+        text.replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
 }

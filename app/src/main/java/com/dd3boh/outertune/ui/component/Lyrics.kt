@@ -124,10 +124,12 @@ import com.dd3boh.outertune.constants.LyricUpdateSpeed
 import com.dd3boh.outertune.constants.LyricsPosition
 import com.dd3boh.outertune.constants.LyricsTextPositionKey
 import com.dd3boh.outertune.constants.LyricsTimingKey
+import com.dd3boh.outertune.constants.PreferredCcLangKey
 import com.dd3boh.outertune.constants.ShowLyricsKey
 import com.dd3boh.outertune.constants.Speed
 import com.dd3boh.outertune.db.entities.LyricsEntity
 import com.dd3boh.outertune.db.entities.LyricsEntity.Companion.uninitializedLyric
+import com.dd3boh.outertune.lyrics.CcSubtitleHelper
 import com.dd3boh.outertune.lyrics.LyricsShare
 import com.dd3boh.outertune.lyrics.LyricsTiming
 import com.dd3boh.outertune.lyrics.LyricsLatin
@@ -223,8 +225,10 @@ fun Lyrics(
     // bar's own value leads while it is open and after, the setting being written only once the
     // slider rests, so the lines never jump back while the write is under way.
     val timingSaved by rememberPreference(LyricsTimingKey, "")
+    val preferredCcLang by rememberPreference(PreferredCcLangKey, "")
     val timing: LyricsTimingEdit = viewModel()
     val songId = mediaMetadata?.id
+    val isCcMedia = mediaMetadata?.isPodcast == true || mediaMetadata?.isYouTubeVideo == true
     val shiftMs = if (songId != null && timing.song == songId) timing.shiftMs else LyricsTiming.shiftOf(timingSaved, songId)
     val shiftNow by rememberUpdatedState(shiftMs)
     val timingOpen = timing.open && songId != null && timing.song == songId
@@ -232,9 +236,6 @@ fun Lyrics(
     // NOTE: lyricsModel is the current display lyrics that is updated by playerLyrics AND/OR manually
     val playerLyrics by playerConnection.currentLyrics.collectAsState(initial = null)
     var lyricsModel by remember { mutableStateOf(playerLyrics?.second) }
-    // The song the lyrics on screen are of. The last song's stay up while the next one's are looked
-    // up, and Lyrics timing is offered only over the playing song's own: a move made against the
-    // old lines was saved for the new song and applied to its own lyrics once they came.
     var lyricsSong by remember { mutableStateOf(playerLyrics?.first) }
 
     val lines: SnapshotStateList<LyricLine> = remember { mutableStateListOf<LyricLine>() }
@@ -243,9 +244,23 @@ fun Lyrics(
         lyricsModel is SemanticLyrics.SyncedLyrics
     }
 
-    LaunchedEffect(playerLyrics) {
-        lyricsModel = playerLyrics?.second
-        lyricsSong = playerLyrics?.first
+    LaunchedEffect(playerLyrics, isCcMedia) {
+        if (!isCcMedia) {
+            lyricsModel = playerLyrics?.second
+            lyricsSong = playerLyrics?.first
+        }
+    }
+
+    LaunchedEffect(songId, isCcMedia, preferredCcLang) {
+        if (!isCcMedia || songId.isNullOrBlank()) return@LaunchedEffect
+        lyricsModel = null
+        lyricsSong = songId
+        val ccLines = CcSubtitleHelper.loadLines(songId, preferredCcLang)
+        lyricsModel = if (ccLines.isNotEmpty()) {
+            SemanticLyrics.SyncedLyrics(ccLines)
+        } else {
+            uninitializedLyric
+        }
     }
 
     // The details of the song the lyrics on screen are of, for a card of their lines: kept from while it played, since

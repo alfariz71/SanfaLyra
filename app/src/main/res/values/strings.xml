@@ -94,6 +94,7 @@ We recycle translations from upstream, they are pulled periodically. -->
     <string name="edit">Edit</string>
     <string name="start_radio">Start radio</string>
     <string name="play">Play</string>
+    <string name="pause">Pause</string>
     <string name="play_next">Play next</string>
     <string name="add_to_queue">Add to queue</string>
     <string name="add_to_library">Add to library</string>
@@ -360,6 +361,14 @@ We recycle translations from upstream, they are pulled periodically. -->
     <string name="home_shelf_video_official">Official Music Videos</string>
     <string name="home_shelf_video_live">Live Performances</string>
     <string name="home_shelf_video_trending">Trending Music Videos</string>
+    <string name="home_shelf_yt_for_you">Recommended Videos For You</string>
+    <string name="home_shelf_yt_from_history">Based On What You Watch</string>
+    <string name="home_shelf_yt_from_channel">From %1$s</string>
+    <string name="home_shelf_yt_explore_topic">Explore: %1$s</string>
+    <string name="home_shelf_yt_tech_review">Tech, Review &amp; Unboxing</string>
+    <string name="home_shelf_yt_food_vlog">Food, Mukbang &amp; Vlogs</string>
+    <string name="home_shelf_yt_entertainment">Entertainment &amp; Stories</string>
+    <string name="home_shelf_yt_trending">Trending on YouTube</string>
     <string name="home_shelf_artist_related">Related Artists &amp; Channels</string>
     <string name="home_shelf_artist_popular">Popular Artists</string>
     <string name="home_shelf_artist_indie">Indie &amp; Alternative</string>
@@ -378,4 +387,9 @@ We recycle translations from upstream, they are pulled periodically. -->
     <string name="social_crop_rotate_right">Rotate right</string>
     <string name="social_crop_hint">Pinch to zoom and drag to center inside the circle</string>
     <string name="tab_local">Local</string>
+    <string name="pill_cc">CC</string>
+    <string name="cc_language_title">Subtitle / CC Language</string>
+    <string name="cc_no_subtitles">No subtitles available for this video</string>
+    <string name="cc_auto_translate">Auto-translate</string>
+    <string name="cc_auto_default">Auto (Default)</string>
 </resources>

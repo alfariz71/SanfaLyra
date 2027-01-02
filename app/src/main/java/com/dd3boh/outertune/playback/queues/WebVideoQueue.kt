@@ -12,14 +12,20 @@ import kotlinx.coroutines.withContext
 
 /**
  * Queue for podcasts and regular YouTube videos. Uses YouTube WEB's related feed
- * instead of YT Music song radio so podcasts continue into related podcasts/videos.
+ * instead of YT Music song radio so podcasts continue into related podcasts/videos,
+ * and pure YouTube feeds ([youtubeOnly] = true) continue strictly into non-music YouTube videos.
  */
 class WebVideoQueue(
     private val seed: MediaMetadata,
     private val queueTitle: String? = null,
+    private val youtubeOnly: Boolean = seed.isYouTubeVideo,
 ) : Queue {
 
-    override val preloadItem: MediaMetadata = seed
+    override val preloadItem: MediaMetadata = if (youtubeOnly && !seed.isYouTubeVideo) {
+        seed.copy(isYouTubeVideo = true)
+    } else {
+        seed
+    }
     override val playlistId: String? = null
     override val startShuffled: Boolean = false
 
@@ -28,7 +34,7 @@ class WebVideoQueue(
 
     override suspend fun getInitialStatus(): Queue.Status {
         val nextResult = withContext(IO) {
-            YouTube.webRelated(seed.id).getOrNull()
+            YouTube.webRelated(seed.id, excludeMusic = youtubeOnly).getOrNull()
         }
         continuation = nextResult?.continuation
         val blocked = ContentFilter.current.blocked
@@ -36,10 +42,15 @@ class WebVideoQueue(
             .filter { item ->
                 seenIds.add(item.id) && !blocked.hides(item)
             }
-            .map { it.toMediaMetadata() }
+            .map { item ->
+                item.toMediaMetadata(
+                    isYouTubeVideo = youtubeOnly,
+                    isPodcast = !youtubeOnly && (seed.isPodcast || item.isPodcastEpisode || (item.duration ?: 0) >= PODCAST_MIN_DURATION_SECONDS),
+                )
+            }
         return Queue.Status(
             title = queueTitle ?: seed.artists.firstOrNull()?.name ?: seed.title,
-            items = listOf(seed) + related,
+            items = listOf(preloadItem) + related,
             mediaItemIndex = 0,
         )
     }
@@ -49,13 +60,18 @@ class WebVideoQueue(
     override suspend fun nextPage(): List<MediaMetadata> {
         val token = continuation ?: return emptyList()
         val nextResult = withContext(IO) {
-            YouTube.webRelated(seed.id, token).getOrNull()
+            YouTube.webRelated(seed.id, token, excludeMusic = youtubeOnly).getOrNull()
         }
         continuation = nextResult?.continuation
         val blocked = ContentFilter.current.blocked
         return nextResult?.items.orEmpty()
             .filter { item -> seenIds.add(item.id) && !blocked.hides(item) }
-            .map { it.toMediaMetadata() }
+            .map { item ->
+                item.toMediaMetadata(
+                    isYouTubeVideo = youtubeOnly,
+                    isPodcast = !youtubeOnly && (seed.isPodcast || item.isPodcastEpisode || (item.duration ?: 0) >= PODCAST_MIN_DURATION_SECONDS),
+                )
+            }
     }
 
     companion object {

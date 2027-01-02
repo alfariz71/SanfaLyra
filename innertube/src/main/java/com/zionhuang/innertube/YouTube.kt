@@ -5,6 +5,7 @@ import com.zionhuang.innertube.models.AlbumItem
 import com.zionhuang.innertube.models.Artist
 import com.zionhuang.innertube.models.ArtistItem
 import com.zionhuang.innertube.models.BrowseEndpoint
+import com.zionhuang.innertube.models.CaptionTrack
 import com.zionhuang.innertube.models.CommentItem
 import com.zionhuang.innertube.models.CommentsPage
 import com.zionhuang.innertube.models.GridRenderer
@@ -13,6 +14,8 @@ import com.zionhuang.innertube.models.MusicShelfRenderer
 import com.zionhuang.innertube.models.PlaylistItem
 import com.zionhuang.innertube.models.PlaylistPanelRenderer
 import com.zionhuang.innertube.models.SearchSuggestions
+import com.zionhuang.innertube.models.SubtitleCue
+import com.zionhuang.innertube.models.VideoEngagementStats
 import com.zionhuang.innertube.models.YTItem
 import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.models.Tabs
@@ -107,9 +110,21 @@ object YouTube {
     const val SHELF_ALBUM_NEW_RELEASES = "__shelf_album_new_releases__"
 
     const val LABEL_VIDEOS = "__label_videos__"
+    const val LABEL_YOUTUBE = "__label_youtube__"
     const val LABEL_PODCASTS = "__label_podcasts__"
     const val LABEL_ARTISTS = "__label_artists__"
     const val LABEL_ALBUMS = "__label_albums__"
+
+    const val SHELF_YT_FOR_YOU = "__shelf_yt_for_you__"
+    const val SHELF_YT_FROM_HISTORY = "__shelf_yt_from_history__"
+    const val SHELF_YT_CHANNEL_PREFIX = "__shelf_yt_ch__:"
+    const val SHELF_YT_TOPIC_PREFIX = "__shelf_yt_topic__:"
+    const val SHELF_YT_TECH_REVIEW = "__shelf_yt_tech_review__"
+    const val SHELF_YT_FOOD_VLOG = "__shelf_yt_food_vlog__"
+    const val SHELF_YT_ENTERTAINMENT = "__shelf_yt_entertainment__"
+    const val SHELF_YT_TRENDING = "__shelf_yt_trending__"
+
+    private const val WEB_RELATED_PREFIX = "WEB_REL:"
 
     const val SHELF_YOUTUBE_CHANNELS = "__shelf_youtube_channels__"
     const val SHELF_YOUTUBE_VIDEOS = "__shelf_youtube_videos__"
@@ -355,6 +370,19 @@ object YouTube {
     }
 
     suspend fun searchContinuation(continuation: String): Result<SearchResult> = runCatchingCancellable {
+        if (continuation.startsWith(WebYouTubeParser.WEB_PODCAST_PREFIX)) {
+            val token = continuation.removePrefix(WebYouTubeParser.WEB_PODCAST_PREFIX)
+            val root = commentsJson.parseToJsonElement(
+                innerTube.searchWeb(continuation = token).bodyAsText()
+            ).jsonObject
+            val parsed = WebYouTubeParser.parseSearchResponse(root, asPodcast = true)
+            return@runCatchingCancellable parsed.copy(
+                continuation = parsed.continuation?.replaceFirst(
+                    WebYouTubeParser.WEB_PREFIX,
+                    WebYouTubeParser.WEB_PODCAST_PREFIX
+                )
+            )
+        }
         if (continuation.startsWith(WebYouTubeParser.WEB_PREFIX)) {
             val token = continuation.removePrefix(WebYouTubeParser.WEB_PREFIX)
             val root = commentsJson.parseToJsonElement(
@@ -383,25 +411,33 @@ object YouTube {
         val clean = query.trim()
         val podQuery = if (clean.contains("podcast", ignoreCase = true)) clean else "$clean podcast"
         coroutineScope {
-            val chDeferred = async { runCatching { searchWeb(clean, params = "EgIQAg==").getOrThrow() }.getOrNull() }
+            val chDeferred = async { runCatching { searchWeb(podQuery, params = "EgIQAg==").getOrThrow() }.getOrNull() }
+            val showsDeferred = async { runCatching { searchWeb(podQuery, params = null, asPodcast = true).getOrThrow() }.getOrNull() }
             val epDeferred = async { runCatching { searchWeb(podQuery, params = "EgIQAQ==", asPodcast = true).getOrThrow() }.getOrNull() }
             val ch = chDeferred.await()
+            val shows = showsDeferred.await()
             val ep = epDeferred.await()
+            val showPlaylists = shows?.items?.filterIsInstance<PlaylistItem>().orEmpty()
+            val showEpisodes = shows?.items?.filterIsInstance<SongItem>().orEmpty()
             val channels = ch?.items?.filterIsInstance<ArtistItem>()?.take(3).orEmpty()
-            val episodes = ep?.items.orEmpty()
+            val episodes = (showEpisodes + ep?.items.orEmpty())
+            val rawCont = ep?.continuation ?: shows?.continuation
             SearchResult(
-                items = (channels + episodes).distinctBy { it.id },
-                continuation = ep?.continuation,
+                items = (channels + showPlaylists + episodes).distinctBy { it.id },
+                continuation = rawCont?.replaceFirst(
+                    WebYouTubeParser.WEB_PREFIX,
+                    WebYouTubeParser.WEB_PODCAST_PREFIX
+                ),
             )
         }
     }
 
-    suspend fun webRelated(videoId: String, continuation: String? = null): Result<NextResult> = runCatchingCancellable {
+    suspend fun webRelated(videoId: String, continuation: String? = null, excludeMusic: Boolean = false): Result<NextResult> = runCatchingCancellable {
         val cleanCont = continuation?.removePrefix(WebYouTubeParser.WEB_PREFIX)
         val root = commentsJson.parseToJsonElement(
             innerTube.nextWeb(videoId = videoId, continuation = cleanCont).bodyAsText()
         ).jsonObject
-        WebYouTubeParser.parseWatchNextRelated(root)
+        WebYouTubeParser.parseWatchNextRelated(root, excludeMusic = excludeMusic)
             ?: throw IllegalStateException("No related videos found on YouTube Web for $videoId")
     }
 
@@ -451,6 +487,226 @@ object YouTube {
             queries = queries,
             filter = SearchFilter.FILTER_PODCAST,
         )
+    }
+
+    private fun extractYouTubeTopic(rawTitle: String): String? {
+        val cleaned = rawTitle
+            .replace(Regex("""\[[^\]]*\]|\([^)]*\)|#[^\s]+"""), " ")
+            .replace(Regex("""[^\p{L}\p{N}\s]"""), " ")
+            .trim()
+        val stopWords = setOf(
+            "ini", "dia", "yang", "dan", "di", "ke", "dari", "the", "this", "that", "with",
+            "for", "cuma", "bisa", "lagi", "baru", "paling", "banget", "ternyata", "akhirnya",
+            "part", "eps", "episode", "full", "video", "youtube", "viral", "terbaru",
+        )
+        val tokens = cleaned.split(Regex("""\s+"""))
+            .filter { it.length >= 3 && it.lowercase() !in stopWords }
+            .take(4)
+        return tokens.joinToString(" ").takeIf { it.isNotBlank() }
+    }
+
+    private fun nonMusicDiscoverPool(idMarket: Boolean): List<Pair<String, String>> = if (idMarket) {
+        listOf(
+            "review gadget unboxing indonesia terbaru -music -lagu" to SHELF_YT_TECH_REVIEW,
+            "mukbang kuliner viral indonesia -music -lagu" to SHELF_YT_FOOD_VLOG,
+            "vlog hiburan cerita indonesia youtube -music -lagu" to SHELF_YT_ENTERTAINMENT,
+            "video trending youtube indonesia hari ini -music -lagu" to SHELF_YT_TRENDING,
+            "review mobil motor otomotif indonesia -music -lagu" to "${SHELF_YT_TOPIC_PREFIX}Otomotif & Review",
+            "gameplay gaming walkthrough indonesia -music -lagu" to "${SHELF_YT_TOPIC_PREFIX}Gaming",
+            "fakta unik sains sejarah dokumenter indonesia -music -lagu" to "${SHELF_YT_TOPIC_PREFIX}Sains & Dokumenter",
+            "travel vlog jalan jalan wisata indonesia -music -lagu" to "${SHELF_YT_TOPIC_PREFIX}Travel & Vlog",
+        )
+    } else {
+        listOf(
+            "tech review unboxing youtube -music" to SHELF_YT_TECH_REVIEW,
+            "mukbang street food vlog -music" to SHELF_YT_FOOD_VLOG,
+            "storytelling commentary comedy youtube -music" to SHELF_YT_ENTERTAINMENT,
+            "trending youtube videos today -music" to SHELF_YT_TRENDING,
+            "car review automotive youtube -music" to "${SHELF_YT_TOPIC_PREFIX}Automotive",
+            "gaming playthrough highlights -music" to "${SHELF_YT_TOPIC_PREFIX}Gaming",
+            "science history documentary youtube -music" to "${SHELF_YT_TOPIC_PREFIX}Documentary & Science",
+            "travel vlog adventure youtube -music" to "${SHELF_YT_TOPIC_PREFIX}Travel & Vlogs",
+        )
+    }
+
+    suspend fun homeYouTubeShelves(
+        watchedSeeds: List<Pair<String, String>> = emptyList(),
+        watchedChannels: List<String> = emptyList(),
+    ): Result<List<HomePage.Section>> = runCatchingCancellable {
+        val idMarket = isIndonesianMarket()
+        val nonMusicFilter: (YTItem) -> Boolean = { item ->
+            item is SongItem && !WebYouTubeParser.isMusicTrackNoise(item)
+        }
+        val discoverPool = nonMusicDiscoverPool(idMarket)
+        val initialDiscover = if (watchedSeeds.isNotEmpty()) {
+            discoverPool.shuffled().take(2)
+        } else {
+            discoverPool.take(4)
+        }
+        val topChannel = watchedChannels.firstOrNull()?.takeIf { it.isNotBlank() }
+        val secondChannel = watchedChannels.getOrNull(1)?.takeIf { it.isNotBlank() && !it.equals(topChannel, true) }
+        val watchedTopic = watchedSeeds.firstNotNullOfOrNull { (_, title) -> extractYouTubeTopic(title) }
+
+        coroutineScope {
+            val relatedDeferred = watchedSeeds.take(2).map { (videoId, _) ->
+                async {
+                    val res = runCatching { webRelated(videoId, excludeMusic = true).getOrNull() }.getOrNull()
+                    videoId to res
+                }
+            }
+            val channelDeferred1 = topChannel?.let { ch ->
+                async {
+                    val res = runCatching { searchWeb("$ch -music -lagu", params = "EgIQAQ==").getOrNull() }.getOrNull()
+                    val items = res?.items.orEmpty().filter(nonMusicFilter).distinctBy { it.id }.take(14)
+                    if (items.isEmpty()) null else HomePage.Section(
+                        title = "$SHELF_YT_CHANNEL_PREFIX$ch",
+                        label = LABEL_YOUTUBE,
+                        thumbnail = null,
+                        endpoint = null,
+                        items = items,
+                        continuation = res?.continuation,
+                    )
+                }
+            }
+            val topicDeferred = watchedTopic?.let { topic ->
+                async {
+                    val res = runCatching { searchWeb("$topic -music -lagu", params = "EgIQAQ==").getOrNull() }.getOrNull()
+                    val items = res?.items.orEmpty().filter(nonMusicFilter).distinctBy { it.id }.take(14)
+                    if (items.isEmpty()) null else HomePage.Section(
+                        title = "$SHELF_YT_TOPIC_PREFIX$topic",
+                        label = LABEL_YOUTUBE,
+                        thumbnail = null,
+                        endpoint = null,
+                        items = items,
+                        continuation = res?.continuation,
+                    )
+                }
+            }
+            val channelDeferred2 = secondChannel?.let { ch ->
+                async {
+                    val res = runCatching { searchWeb("$ch -music -lagu", params = "EgIQAQ==").getOrNull() }.getOrNull()
+                    val items = res?.items.orEmpty().filter(nonMusicFilter).distinctBy { it.id }.take(14)
+                    if (items.isEmpty()) null else HomePage.Section(
+                        title = "$SHELF_YT_CHANNEL_PREFIX$ch",
+                        label = LABEL_YOUTUBE,
+                        thumbnail = null,
+                        endpoint = null,
+                        items = items,
+                        continuation = res?.continuation,
+                    )
+                }
+            }
+            val baseDeferred = initialDiscover.map { (q, heading) ->
+                async {
+                    val res = runCatching { searchWeb(q, params = "EgIQAQ==").getOrNull() }.getOrNull() ?: return@async null
+                    val items = res.items.filter(nonMusicFilter).distinctBy { it.id }.take(14)
+                    if (items.isEmpty()) return@async null
+                    HomePage.Section(
+                        title = heading,
+                        label = LABEL_YOUTUBE,
+                        thumbnail = null,
+                        endpoint = null,
+                        items = items,
+                        continuation = res.continuation,
+                    )
+                }
+            }
+
+            val sections = mutableListOf<HomePage.Section>()
+            val relatedPairs = relatedDeferred.awaitAll()
+            val primarySeedId = relatedPairs.firstOrNull { !it.second?.items.isNullOrEmpty() }?.first
+            val primaryRelCont = relatedPairs.firstOrNull { it.first == primarySeedId }?.second?.continuation
+            val personalized = relatedPairs.flatMap { it.second?.items.orEmpty() }
+                .filter(nonMusicFilter)
+                .distinctBy { it.id }
+                .take(15)
+            if (personalized.isNotEmpty()) {
+                sections += HomePage.Section(
+                    title = SHELF_YT_FOR_YOU,
+                    label = LABEL_YOUTUBE,
+                    thumbnail = null,
+                    endpoint = null,
+                    items = personalized,
+                    continuation = if (primarySeedId != null && primaryRelCont != null) {
+                        "$WEB_RELATED_PREFIX$primarySeedId|$primaryRelCont"
+                    } else null,
+                )
+            }
+            topicDeferred?.await()?.let { sections += it }
+            channelDeferred1?.await()?.let { sections += it }
+            channelDeferred2?.await()?.let { sections += it }
+            sections += baseDeferred.awaitAll().filterNotNull()
+            sections
+        }
+    }
+
+    suspend fun homeYouTubeSectionContinuation(continuation: String): Result<SearchResult> = runCatchingCancellable {
+        if (continuation.startsWith(WEB_RELATED_PREFIX)) {
+            val payload = continuation.removePrefix(WEB_RELATED_PREFIX)
+            val videoId = payload.substringBefore('|')
+            val token = payload.substringAfter('|', "")
+            val res = webRelated(videoId, token.takeIf { it.isNotBlank() }, excludeMusic = true).getOrThrow()
+            return@runCatchingCancellable SearchResult(
+                items = res.items.filterNot(WebYouTubeParser::isMusicTrackNoise),
+                continuation = res.continuation?.let { "$WEB_RELATED_PREFIX$videoId|$it" },
+            )
+        }
+        val res = searchContinuation(continuation).getOrThrow()
+        res.copy(
+            items = res.items.filter { item ->
+                item is SongItem && !WebYouTubeParser.isMusicTrackNoise(item)
+            }
+        )
+    }
+
+    suspend fun homeYouTubeMoreShelves(
+        watchedSeeds: List<Pair<String, String>> = emptyList(),
+        pageIndex: Int = 0,
+    ): Result<List<HomePage.Section>> = runCatchingCancellable {
+        val idMarket = isIndonesianMarket()
+        val nonMusicFilter: (YTItem) -> Boolean = { item ->
+            item is SongItem && !WebYouTubeParser.isMusicTrackNoise(item)
+        }
+        val sections = mutableListOf<HomePage.Section>()
+        val seed = watchedSeeds.getOrNull(pageIndex % watchedSeeds.size.coerceAtLeast(1))
+        val discoverPool = nonMusicDiscoverPool(idMarket)
+        val pickedDiscover = discoverPool[(pageIndex + 2) % discoverPool.size]
+        val secondDiscover = discoverPool[(pageIndex + 5) % discoverPool.size]
+
+        coroutineScope {
+            val relDef = seed?.let { (videoId, title) ->
+                async {
+                    val res = runCatching { webRelated(videoId, excludeMusic = true).getOrNull() }.getOrNull()
+                    val items = res?.items.orEmpty().filter(nonMusicFilter).distinctBy { it.id }.take(12)
+                    if (items.isEmpty()) null else HomePage.Section(
+                        title = extractYouTubeTopic(title)?.let { "$SHELF_YT_TOPIC_PREFIX$it" } ?: SHELF_YT_FOR_YOU,
+                        label = LABEL_YOUTUBE,
+                        thumbnail = null,
+                        endpoint = null,
+                        items = items,
+                        continuation = res?.continuation?.let { "$WEB_RELATED_PREFIX$videoId|$it" },
+                    )
+                }
+            }
+            val discDefs = listOf(pickedDiscover, secondDiscover).distinctBy { it.second }.map { (q, heading) ->
+                async {
+                    val res = runCatching { searchWeb(q, params = "EgIQAQ==").getOrNull() }.getOrNull() ?: return@async null
+                    val items = res.items.filter(nonMusicFilter).distinctBy { it.id }.take(12)
+                    if (items.isEmpty()) return@async null
+                    HomePage.Section(
+                        title = heading,
+                        label = LABEL_YOUTUBE,
+                        thumbnail = null,
+                        endpoint = null,
+                        items = items,
+                        continuation = res.continuation,
+                    )
+                }
+            }
+            relDef?.await()?.let { sections += it }
+            sections += discDefs.awaitAll().filterNotNull()
+            sections
+        }
     }
 
     suspend fun homeVideoShelves(seedArtists: List<String> = emptyList()): Result<List<HomePage.Section>> {
@@ -1541,6 +1797,67 @@ object YouTube {
                     NextPage.fromPlaylistPanelVideoRenderer(renderer)
                 }
             }
+    }
+
+    private val engagementCache = ConcurrentHashMap<String, VideoEngagementStats>()
+    private val captionTracksCache = ConcurrentHashMap<String, List<CaptionTrack>>()
+
+    suspend fun videoEngagement(videoId: String): Result<VideoEngagementStats> = runCatchingCancellable {
+        engagementCache[videoId]?.let { return@runCatchingCancellable it }
+        val useAuth = innerTube.hasAuthCookie()
+        val rawText = if (useAuth) {
+            runCatchingCancellable { innerTube.youtubeNext(videoId = videoId, setLogin = true).bodyAsText() }
+                .getOrElse { innerTube.youtubeNext(videoId = videoId, setLogin = false).bodyAsText() }
+        } else {
+            innerTube.youtubeNext(videoId = videoId, setLogin = false).bodyAsText()
+        }
+        val root = commentsJson.parseToJsonElement(rawText).jsonObject
+        val stats = CommentsPageParser.extractEngagementStats(root)
+        engagementCache[videoId] = stats
+        stats
+    }
+
+    suspend fun captionTracks(videoId: String): Result<List<CaptionTrack>> = runCatchingCancellable {
+        captionTracksCache[videoId]?.let { return@runCatchingCancellable it }
+        val clients = listOf(WEB, ANDROID_VR_NO_AUTH, YouTubeClient.IOS, YouTubeClient.TVHTML5_SIMPLY_EMBEDDED_PLAYER)
+        val found = mutableListOf<CaptionTrack>()
+        for (client in clients) {
+            val res = runCatching { player(videoId, client = client).getOrThrow() }.getOrNull() ?: continue
+            val rawTracks = res.captions?.playerCaptionsTracklistRenderer?.captionTracks.orEmpty()
+            for (t in rawTracks) {
+                val url = t.baseUrl?.takeIf { it.isNotBlank() } ?: continue
+                val lang = t.languageCode?.takeIf { it.isNotBlank() } ?: continue
+                val name = t.name?.simpleText?.takeIf { it.isNotBlank() }
+                    ?: t.name?.runs?.joinToString("") { it.text.orEmpty() }?.takeIf { it.isNotBlank() }
+                    ?: lang.uppercase()
+                found += CaptionTrack(
+                    baseUrl = url,
+                    name = name,
+                    languageCode = lang,
+                    isAutoGenerated = t.kind == "asr",
+                    isTranslatable = t.isTranslatable ?: true,
+                )
+            }
+            if (found.isNotEmpty()) break
+        }
+        val distinct = found.distinctBy { "${it.languageCode}:${it.isAutoGenerated}" }
+        if (distinct.isNotEmpty()) captionTracksCache[videoId] = distinct
+        distinct
+    }
+
+    suspend fun fetchSubtitleCues(
+        baseUrl: String,
+        targetLang: String? = null,
+    ): Result<List<SubtitleCue>> = runCatchingCancellable {
+        val cleanBase = baseUrl.replace(Regex("[&?]fmt=[^&]*"), "").replace(Regex("[&?]tlang=[^&]*"), "")
+        val sep = if ('?' in cleanBase) '&' else '?'
+        val langParam = targetLang?.takeIf { it.isNotBlank() }?.let { "&tlang=$it" }.orEmpty()
+        val json3Url = "$cleanBase${sep}fmt=json3$langParam"
+        val body = innerTube.getPlainText(json3Url)
+        val parsed = CommentsPageParser.parseSubtitleJson3(body)
+        if (parsed.isNotEmpty()) return@runCatchingCancellable parsed
+        val xmlUrl = "$cleanBase${sep}fmt=srv1$langParam"
+        CommentsPageParser.parseSubtitleXml(innerTube.getPlainText(xmlUrl))
     }
 
     suspend fun transcript(videoId: String): Result<String> = runCatching {

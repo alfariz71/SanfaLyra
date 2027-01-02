@@ -158,6 +158,7 @@ import com.dd3boh.outertune.ui.component.items.SongGridItem
 import com.dd3boh.outertune.ui.component.items.SongListItem
 import com.dd3boh.outertune.ui.component.items.YouTubeGridItem
 import com.dd3boh.outertune.ui.component.items.YouTubeListItem
+import com.dd3boh.outertune.ui.component.items.YouTubeVideoCard
 import com.dd3boh.outertune.ui.component.shimmer.GridItemPlaceHolder
 import com.valentinilk.shimmer.shimmer
 import com.zionhuang.innertube.YouTube
@@ -341,6 +342,10 @@ fun HomeScreen(
     val recentPodcasts by viewModel.recentPodcasts.collectWhileShown()
     val videoShelves by viewModel.videoShelves.collectWhileShown()
     val videoLoading by viewModel.videoLoading.collectWhileShown()
+    val youtubeShelves by viewModel.youtubeShelves.collectWhileShown()
+    val youtubeLoading by viewModel.youtubeLoading.collectWhileShown()
+    val youtubeMoreLoading by viewModel.youtubeMoreLoading.collectWhileShown()
+    val youtubeSectionLoading by viewModel.youtubeSectionLoading.collectWhileShown()
     val artistShelves by viewModel.artistShelves.collectWhileShown()
     val artistLoading by viewModel.artistLoading.collectWhileShown()
     val recentArtists by viewModel.recentArtists.collectWhileShown()
@@ -373,11 +378,16 @@ fun HomeScreen(
     val lazylistState = rememberLazyListState()
 
     LaunchedEffect(Unit) {
-        snapshotFlow { lazylistState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
-            .collect { lastVisibleIndex ->
-                val len = lazylistState.layoutInfo.totalItemsCount
-                if (lastVisibleIndex != null && lastVisibleIndex >= len - 3) {
-                    viewModel.loadMoreYouTubeItems(homePage?.continuation)
+        snapshotFlow {
+            lazylistState.layoutInfo.visibleItemsInfo.lastOrNull()?.index to lazylistState.layoutInfo.totalItemsCount
+        }
+            .collect { (lastVisibleIndex, len) ->
+                if (lastVisibleIndex != null && len > 0 && lastVisibleIndex >= len - 3) {
+                    if (homeFeedMode == HomeFeedMode.YOUTUBE) {
+                        viewModel.loadMoreYouTubeFeed()
+                    } else {
+                        viewModel.loadMoreYouTubeItems(homePage?.continuation)
+                    }
                 }
             }
     }
@@ -391,6 +401,7 @@ fun HomeScreen(
 
 
     val localGridItem: @Composable (LocalItem, String) -> Unit = { it, source ->
+        val recentPodcastsTitle = stringResource(R.string.recent_podcasts)
         when (it) {
             is Song -> SongGridItem(
                 song = it,
@@ -401,7 +412,11 @@ fun HomeScreen(
                             if (it.id == mediaMetadata?.id) {
                                 playerConnection.togglePlayPause()
                             } else {
-                                val song = it.toMediaMetadata()
+                                val isPodcastLaunch = source == recentPodcastsTitle ||
+                                    it.song.duration >= WebVideoQueue.PODCAST_MIN_DURATION_SECONDS
+                                val song = it.toMediaMetadata().let { m ->
+                                    if (isPodcastLaunch && !m.isPodcast) m.copy(isPodcast = true) else m
+                                }
                                 if (song.isLocal) {
                                     playerConnection.playQueue(
                                         ListQueue(
@@ -410,7 +425,7 @@ fun HomeScreen(
                                         ),
                                         origin = PlayOrigin.HOME_ROW,
                                     )
-                                } else if (song.duration >= WebVideoQueue.PODCAST_MIN_DURATION_SECONDS) {
+                                } else if (isPodcastLaunch) {
                                     playerConnection.playQueue(WebVideoQueue(song), isRadio = false)
                                 } else {
                                     playerConnection.playQueue(YouTubeQueue.radio(song), isRadio = true)
@@ -485,7 +500,7 @@ fun HomeScreen(
         }
     }
 
-    val ytGridItem: @Composable (YTItem) -> Unit = { item ->
+    val ytGridItemWithPodcast: @Composable (YTItem, Boolean) -> Unit = { item, forcePodcast ->
         YouTubeGridItem(
             item = item,
             isActive = item.id in listOf(mediaMetadata?.album?.id, mediaMetadata?.id),
@@ -497,13 +512,17 @@ fun HomeScreen(
                     onClick = {
                         when (item) {
                             is SongItem -> {
-                                val isWebMedia = WebVideoQueue.isPodcastOrWebVideo(item)
+                                val isPodcastItem = forcePodcast ||
+                                    item.isPodcastEpisode ||
+                                    (item.duration ?: 0) >= WebVideoQueue.PODCAST_MIN_DURATION_SECONDS
+                                val isWebMedia = forcePodcast || WebVideoQueue.isPodcastOrWebVideo(item)
+                                val meta = item.toMediaMetadata(isPodcast = isPodcastItem)
                                 playerConnection.playQueue(
-                                    if (isWebMedia) WebVideoQueue(item.toMediaMetadata())
+                                    if (isWebMedia) WebVideoQueue(meta)
                                     else YouTubeQueue(
                                         item.endpoint ?: WatchEndpoint(
                                             videoId = item.id
-                                        ), item.toMediaMetadata()
+                                        ), meta
                                     ),
                                     isRadio = !isWebMedia,
                                 )
@@ -542,6 +561,42 @@ fun HomeScreen(
                                     onDismiss = menuState::dismiss
                                 )
                             }
+                        }
+                    }
+                )
+        )
+    }
+
+    val ytGridItem: @Composable (YTItem) -> Unit = { item -> ytGridItemWithPodcast(item, false) }
+
+    val ytVideoCardItem: @Composable (SongItem, Boolean) -> Unit = { item, fillWidth ->
+        YouTubeVideoCard(
+            item = item,
+            isActive = item.id == mediaMetadata?.id,
+            isPlaying = isPlaying,
+            fillMaxWidth = fillWidth,
+            modifier = Modifier
+                .combinedClickable(
+                    onClick = {
+                        if (item.id == mediaMetadata?.id) {
+                            playerConnection.togglePlayPause()
+                        } else {
+                            val meta = item.toMediaMetadata(isYouTubeVideo = true)
+                            playerConnection.playQueue(
+                                WebVideoQueue(meta, youtubeOnly = true),
+                                isRadio = false,
+                                origin = PlayOrigin.HOME_ROW,
+                            )
+                        }
+                    },
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        menuState.show {
+                            YouTubeSongMenu(
+                                song = item,
+                                navController = navController,
+                                onDismiss = menuState::dismiss
+                            )
                         }
                     }
                 )
@@ -862,6 +917,7 @@ fun HomeScreen(
                         HomeFeedMode.ALL to stringResource(R.string.filter_all),
                         HomeFeedMode.SONGS to stringResource(R.string.filter_songs),
                         HomeFeedMode.VIDEOS to stringResource(R.string.filter_videos),
+                        HomeFeedMode.YOUTUBE to stringResource(R.string.filter_youtube),
                         HomeFeedMode.PODCASTS to stringResource(R.string.filter_podcasts),
                         HomeFeedMode.ARTISTS to stringResource(R.string.filter_artists),
                         HomeFeedMode.ALBUMS to stringResource(R.string.filter_albums),
@@ -1528,6 +1584,12 @@ fun HomeScreen(
                 YouTube.SHELF_VIDEO_OFFICIAL -> R.string.home_shelf_video_official
                 YouTube.SHELF_VIDEO_LIVE -> R.string.home_shelf_video_live
                 YouTube.SHELF_VIDEO_TRENDING -> R.string.home_shelf_video_trending
+                YouTube.SHELF_YT_FOR_YOU -> R.string.home_shelf_yt_for_you
+                YouTube.SHELF_YT_FROM_HISTORY -> R.string.home_shelf_yt_from_history
+                YouTube.SHELF_YT_TECH_REVIEW -> R.string.home_shelf_yt_tech_review
+                YouTube.SHELF_YT_FOOD_VLOG -> R.string.home_shelf_yt_food_vlog
+                YouTube.SHELF_YT_ENTERTAINMENT -> R.string.home_shelf_yt_entertainment
+                YouTube.SHELF_YT_TRENDING -> R.string.home_shelf_yt_trending
                 YouTube.SHELF_ARTIST_RELATED -> R.string.home_shelf_artist_related
                 YouTube.SHELF_ARTIST_POPULAR -> R.string.home_shelf_artist_popular
                 YouTube.SHELF_ARTIST_INDIE -> R.string.home_shelf_artist_indie
@@ -1541,10 +1603,24 @@ fun HomeScreen(
 
             fun localizedShelfLabel(raw: String?): Int? = when (raw) {
                 YouTube.LABEL_VIDEOS -> R.string.filter_videos
+                YouTube.LABEL_YOUTUBE -> R.string.filter_youtube
                 YouTube.LABEL_PODCASTS -> R.string.filter_podcasts
                 YouTube.LABEL_ARTISTS -> R.string.filter_artists
                 YouTube.LABEL_ALBUMS -> R.string.filter_albums
                 else -> null
+            }
+
+            @Composable
+            fun formatShelfHeading(raw: String): String = when {
+                raw.startsWith(YouTube.SHELF_YT_CHANNEL_PREFIX) -> stringResource(
+                    R.string.home_shelf_yt_from_channel,
+                    raw.removePrefix(YouTube.SHELF_YT_CHANNEL_PREFIX),
+                )
+                raw.startsWith(YouTube.SHELF_YT_TOPIC_PREFIX) -> stringResource(
+                    R.string.home_shelf_yt_explore_topic,
+                    raw.removePrefix(YouTube.SHELF_YT_TOPIC_PREFIX),
+                )
+                else -> localizedShelfTitle(raw)?.let { stringResource(it) } ?: raw
             }
 
             fun renderModeShelves(
@@ -1552,12 +1628,12 @@ fun HomeScreen(
                 shelves: List<com.zionhuang.innertube.pages.HomePage.Section>,
                 loading: Boolean,
             ) {
+                val forcePodcastMode = modeKey == "pod"
                 shelves.forEachIndexed { sIndex, section ->
                     item(key = "${modeKey}_title:$sIndex", contentType = HOME_TITLE) {
-                        val titleRes = localizedShelfTitle(section.title)
                         val labelRes = localizedShelfLabel(section.label)
                         NavigationTitle(
-                            title = titleRes?.let { stringResource(it) } ?: section.title,
+                            title = formatShelfHeading(section.title),
                             label = labelRes?.let { stringResource(it) } ?: section.label,
                             modifier = Modifier.animateItem()
                         )
@@ -1574,7 +1650,7 @@ fun HomeScreen(
                                 key = { i, item -> "$modeKey:$sIndex:$i:${item.id}" },
                                 contentType = { _, item -> ytKind(item) }
                             ) { _, item ->
-                                ytGridItem(item)
+                                ytGridItemWithPodcast(item, forcePodcastMode)
                             }
                         }
                     }
@@ -1630,6 +1706,106 @@ fun HomeScreen(
                     shelves = if (homeFeedMode == HomeFeedMode.ALL) videoShelves.take(2) else videoShelves,
                     loading = homeFeedMode == HomeFeedMode.VIDEOS && videoLoading,
                 )
+            }
+
+            if (homeFeedMode == HomeFeedMode.YOUTUBE) {
+                youtubeShelves.forEachIndexed { sIndex, section ->
+                    val videos = section.items.filterIsInstance<SongItem>()
+                    if (videos.isEmpty()) return@forEachIndexed
+                    item(key = "yt_title:$sIndex", contentType = HOME_TITLE) {
+                        val labelRes = localizedShelfLabel(section.label)
+                        NavigationTitle(
+                            title = formatShelfHeading(section.title),
+                            label = labelRes?.let { stringResource(it) } ?: section.label,
+                            modifier = Modifier.animateItem()
+                        )
+                    }
+                    if (sIndex == 0) {
+                        itemsIndexed(
+                            videos.take(4),
+                            key = { i, item -> "yt_feed:$sIndex:$i:${item.id}" },
+                            contentType = { _, _ -> "yt_feed_card" }
+                        ) { _, item ->
+                            Box(modifier = Modifier.animateItem()) {
+                                ytVideoCardItem(item, true)
+                            }
+                        }
+                    } else {
+                        item(key = "yt_row:$sIndex", contentType = HOME_ROW) {
+                            val rowState = rememberLazyListState()
+                            LaunchedEffect(rowState, sIndex, section.continuation) {
+                                if (section.continuation == null) return@LaunchedEffect
+                                snapshotFlow {
+                                    rowState.layoutInfo.visibleItemsInfo.lastOrNull()?.index to rowState.layoutInfo.totalItemsCount
+                                }
+                                    .collect { (lastIdx, total) ->
+                                        if (lastIdx != null && total > 0 && lastIdx >= total - 3) {
+                                            viewModel.loadMoreYouTubeShelf(sIndex)
+                                        }
+                                    }
+                            }
+                            LazyRow(
+                                state = rowState,
+                                contentPadding = WindowInsets.systemBars
+                                    .only(WindowInsetsSides.Horizontal)
+                                    .asPaddingValues(),
+                                modifier = Modifier.animateItem()
+                            ) {
+                                itemsIndexed(
+                                    videos,
+                                    key = { i, item -> "yt_card:$sIndex:$i:${item.id}" },
+                                    contentType = { _, _ -> "yt_card" }
+                                ) { _, item ->
+                                    ytVideoCardItem(item, false)
+                                }
+                                if (sIndex in youtubeSectionLoading) {
+                                    item(key = "yt_row_loading:$sIndex") {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .width(120.dp)
+                                                .height(140.dp)
+                                                .padding(8.dp),
+                                        ) {
+                                            ShimmerHost {
+                                                GridItemPlaceHolder()
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (youtubeLoading && youtubeShelves.isEmpty()) {
+                    item(key = "yt_loading", contentType = HOME_SHIMMER) {
+                        ShimmerHost(modifier = Modifier.animateItem()) {
+                            TextPlaceholder(
+                                height = 36.dp,
+                                modifier = Modifier
+                                    .padding(12.dp)
+                                    .width(220.dp),
+                            )
+                            LazyRow {
+                                items(4) { GridItemPlaceHolder() }
+                            }
+                        }
+                    }
+                } else if (youtubeMoreLoading && youtubeShelves.isNotEmpty()) {
+                    item(key = "yt_more_loading", contentType = HOME_SHIMMER) {
+                        ShimmerHost(modifier = Modifier.animateItem()) {
+                            TextPlaceholder(
+                                height = 30.dp,
+                                modifier = Modifier
+                                    .padding(12.dp)
+                                    .width(180.dp),
+                            )
+                            LazyRow {
+                                items(3) { GridItemPlaceHolder() }
+                            }
+                        }
+                    }
+                }
             }
 
             if (homeFeedMode == HomeFeedMode.PODCASTS || homeFeedMode == HomeFeedMode.ALL) {

@@ -30,6 +30,9 @@ data class MediaMetadata(
     val isLocal: Boolean = false,
     val localPath: String? = null,
     val liked: Boolean = false,
+    val isYouTubeVideo: Boolean = false,
+    val isPodcast: Boolean = false,
+    val publishedTime: String? = null,
     val composeUidWorkaround: Double = Math.random(), // compose will crash without this hax
 
     var shuffleIndex: Int = -1
@@ -163,7 +166,10 @@ fun Song.toMediaMetadata() = MediaMetadata(
     localPath = song.localPath
 )
 
-fun SongItem.toMediaMetadata() = MediaMetadata(
+fun SongItem.toMediaMetadata(
+    isYouTubeVideo: Boolean = false,
+    isPodcast: Boolean = this.isPodcastEpisode || (!isYouTubeVideo && (duration ?: 0) >= 900),
+) = MediaMetadata(
     id = id,
     title = title,
     artists = artists.map {
@@ -181,5 +187,8 @@ fun SongItem.toMediaMetadata() = MediaMetadata(
         )
     },
     genre = null,
-    setVideoId = setVideoId
+    setVideoId = setVideoId,
+    isYouTubeVideo = isYouTubeVideo,
+    isPodcast = isPodcast,
+    publishedTime = publishedTime,
 )

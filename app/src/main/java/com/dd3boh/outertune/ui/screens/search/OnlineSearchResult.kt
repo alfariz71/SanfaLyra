@@ -56,6 +56,7 @@ import com.dd3boh.outertune.ui.component.NavigationTitle
 import com.dd3boh.outertune.ui.component.SwipeToQueueBox
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.component.items.YouTubeListItem
+import com.dd3boh.outertune.ui.component.items.YouTubeVideoCard
 import com.dd3boh.outertune.ui.component.shimmer.ListItemPlaceHolder
 import com.dd3boh.outertune.ui.component.shimmer.ShimmerHost
 import com.dd3boh.outertune.ui.menu.YouTubeAlbumMenu
@@ -128,8 +129,8 @@ fun OnlineSearchResult(
         }
     }
 
-    val ytItemContent: @Composable LazyItemScope.(YTItem, List<YTItem>) -> Unit =
-        { item: YTItem, collection: List<YTItem> ->
+    val ytItemContent: @Composable LazyItemScope.(YTItem, List<YTItem>, Boolean) -> Unit =
+        { item: YTItem, collection: List<YTItem>, isYouTubeSection: Boolean ->
             // One menu for the more button and a long-press. The long-press only knew songs, and
             // on an album, artist or playlist it opened an empty sheet.
             val menu: @Composable () -> Unit = {
@@ -159,55 +160,90 @@ fun OnlineSearchResult(
                     )
                 }
             }
-            val content: @Composable () -> Unit = {
-                YouTubeListItem(
-                    item = item,
-                    isActive = when (item) {
-                        is SongItem -> mediaMetadata?.id == item.id
-                        is AlbumItem -> mediaMetadata?.album?.id == item.id
-                        else -> false
-                    },
-                    isPlaying = isPlaying,
-                    trailingContent = {
-                        IconButton(
-                            onClick = { menuState.show { menu() } }
-                        ) {
-                            Icon(
-                                Icons.Rounded.MoreVert,
-                                contentDescription = stringResource(R.string.options)
+            val isYouTubeOnly = isYouTubeSection || searchFilter == FILTER_YOUTUBE
+            val onItemClick: () -> Unit = {
+                when (item) {
+                    is SongItem -> {
+                        if (item.id == mediaMetadata?.id) {
+                            playerConnection.togglePlayPause()
+                        } else {
+                            val isWebMedia = isYouTubeOnly ||
+                                WebVideoQueue.isPodcastOrWebVideo(item) ||
+                                YouTube.SearchFilter.isWebFilter(searchFilter)
+                            val isPodcastItem = searchFilter == YouTube.SearchFilter.FILTER_PODCAST ||
+                                item.isPodcastEpisode ||
+                                (!isYouTubeOnly && (item.duration ?: 0) >= 900)
+                            val meta = item.toMediaMetadata(
+                                isYouTubeVideo = isYouTubeOnly,
+                                isPodcast = isPodcastItem,
+                            )
+                            playerConnection.playQueue(
+                                if (isWebMedia) WebVideoQueue(meta, youtubeOnly = isYouTubeOnly)
+                                else YouTubeQueue.radio(meta),
+                                isRadio = !isWebMedia,
+                                replace = true,
+                                origin = PlayOrigin.SEARCH,
                             )
                         }
+                    }
 
-                    },
-                    modifier = Modifier
-                        .combinedClickable(
-                            onClick = {
-                                when (item) {
-                                    is SongItem -> {
-                                        if (item.id == mediaMetadata?.id) {
-                                            playerConnection.togglePlayPause()
-                                        } else {
-                                            val isWebMedia = WebVideoQueue.isPodcastOrWebVideo(item) ||
-                                                YouTube.SearchFilter.isWebFilter(searchFilter)
-                                            playerConnection.playQueue(
-                                                if (isWebMedia) WebVideoQueue(item.toMediaMetadata())
-                                                else YouTubeQueue.radio(item.toMediaMetadata()),
-                                                isRadio = !isWebMedia,
-                                                replace = true,
-                                                origin = PlayOrigin.SEARCH,
-                                            )
-                                        }
-                                    }
+                    is AlbumItem -> navController.navigate("album/${item.id}")
+                    is ArtistItem -> navController.navigate("artist/${item.id}")
+                    is PlaylistItem -> navController.navigate("online_playlist/${item.id}")
+                }
+            }
+            val content: @Composable () -> Unit = {
+                if (isYouTubeOnly && item is SongItem) {
+                    YouTubeVideoCard(
+                        item = item,
+                        isActive = mediaMetadata?.id == item.id,
+                        isPlaying = isPlaying,
+                        fillMaxWidth = true,
+                        trailingContent = {
+                            IconButton(
+                                onClick = { menuState.show { menu() } }
+                            ) {
+                                Icon(
+                                    Icons.Rounded.MoreVert,
+                                    contentDescription = stringResource(R.string.options)
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .combinedClickable(
+                                onClick = onItemClick,
+                                onLongClick = { menuState.show { menu() } }
+                            )
+                            .animateItem()
+                    )
+                } else {
+                    YouTubeListItem(
+                        item = item,
+                        isActive = when (item) {
+                            is SongItem -> mediaMetadata?.id == item.id
+                            is AlbumItem -> mediaMetadata?.album?.id == item.id
+                            else -> false
+                        },
+                        isPlaying = isPlaying,
+                        trailingContent = {
+                            IconButton(
+                                onClick = { menuState.show { menu() } }
+                            ) {
+                                Icon(
+                                    Icons.Rounded.MoreVert,
+                                    contentDescription = stringResource(R.string.options)
+                                )
+                            }
 
-                                    is AlbumItem -> navController.navigate("album/${item.id}")
-                                    is ArtistItem -> navController.navigate("artist/${item.id}")
-                                    is PlaylistItem -> navController.navigate("online_playlist/${item.id}")
-                                }
-                            },
-                            onLongClick = { menuState.show { menu() } }
-                        )
-                        .animateItem()
-                )
+                        },
+                        modifier = Modifier
+                            .combinedClickable(
+                                onClick = onItemClick,
+                                onLongClick = { menuState.show { menu() } }
+                            )
+                            .animateItem()
+                    )
+                }
             }
 
             if (item !is SongItem) content()
@@ -269,12 +305,13 @@ fun OnlineSearchResult(
                     }
                 }
 
+                val isYtVideosSummary = summary.title == YouTube.SHELF_YOUTUBE_VIDEOS
                 itemsInColumns(
                     items = summary.items,
                     columns = columns,
                     key = { _, item -> "${summary.title}/${item.id}" }
                 ) { _, item ->
-                    ytItemContent(item, summary.items)
+                    ytItemContent(item, summary.items, isYtVideosSummary)
                 }
             }
 
@@ -293,7 +330,7 @@ fun OnlineSearchResult(
                 columns = columns,
                 key = { _, item -> item.id }
             ) { _, item ->
-                ytItemContent(item, itemsPage?.items.orEmpty())
+                ytItemContent(item, itemsPage?.items.orEmpty(), searchFilter == FILTER_YOUTUBE)
             }
 
             if (itemsPage?.continuation != null) {

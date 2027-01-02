@@ -202,6 +202,7 @@ class WebYouTubeParserTest {
         assertEquals("Lentera Malam", item.artists.first().name)
         assertEquals("UC5Mfi8GuGay-MIAX_VMIX6A", item.artists.first().id)
         assertEquals(3468, item.duration)
+        assertEquals("3 jam yang lalu", item.publishedTime)
     }
 
     @Test
@@ -270,5 +271,173 @@ class WebYouTubeParserTest {
         assertEquals("BESOK PAGI", first.artists.first().name)
         assertEquals("UCs6CbTU7AcWq1wA0sh4FdSg", first.artists.first().id)
         assertTrue(first.duration == 2530)
+    }
+
+    @Test
+    fun `parseSearchResponse with asPodcast=true filters out short non-podcast music clips`() {
+        val raw = """
+        {
+          "contents": {
+            "twoColumnSearchResultsRenderer": {
+              "primaryContents": {
+                "sectionListRenderer": {
+                  "contents": [
+                    {
+                      "itemSectionRenderer": {
+                        "contents": [
+                          {
+                            "videoRenderer": {
+                              "videoId": "short123456",
+                              "title": { "runs": [{ "text": "Unboxing HP Baru" }] },
+                              "ownerText": { "runs": [{ "text": "GadgetIn" }] },
+                              "lengthText": { "simpleText": "5:12" }
+                            }
+                          },
+                          {
+                            "videoRenderer": {
+                              "videoId": "mv123456789",
+                              "title": { "runs": [{ "text": "Lagu Galau (Official Music Video)" }] },
+                              "ownerText": { "runs": [{ "text": "Musisi" }] },
+                              "lengthText": { "simpleText": "18:00" }
+                            }
+                          },
+                          {
+                            "videoRenderer": {
+                              "videoId": "pod12345678",
+                              "title": { "runs": [{ "text": "Podcast Misteri Tengah Malam" }] },
+                              "ownerText": { "runs": [{ "text": "Podcaster" }] },
+                              "lengthText": { "simpleText": "45:20" }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+        """.trimIndent()
+
+        val result = WebYouTubeParser.parseSearchResponse(json.parseToJsonElement(raw).jsonObject, asPodcast = true)
+        assertEquals(1, result.items.size)
+        assertEquals("pod12345678", result.items.first().id)
+    }
+
+    @Test
+    fun `parseWatchNextRelated with excludeMusic=true drops Topic tracks and keeps regular YouTube videos`() {
+        val raw = """
+        {
+          "contents": {
+            "twoColumnWatchNextResults": {
+              "secondaryResults": {
+                "secondaryResults": {
+                  "results": [
+                    {
+                      "compactVideoRenderer": {
+                        "videoId": "topic123456",
+                        "title": { "simpleText": "Some Song" },
+                        "shortBylineText": { "runs": [{ "text": "Artist - Topic" }] },
+                        "lengthText": { "simpleText": "3:40" }
+                      }
+                    },
+                    {
+                      "compactVideoRenderer": {
+                        "videoId": "ytvid123456",
+                        "title": { "simpleText": "Review Laptop 2027" },
+                        "shortBylineText": { "runs": [{ "text": "GadgetIn" }] },
+                        "lengthText": { "simpleText": "12:15" }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+        """.trimIndent()
+
+        val next = WebYouTubeParser.parseWatchNextRelated(json.parseToJsonElement(raw).jsonObject, excludeMusic = true)
+        assertNotNull(next)
+        assertEquals(1, next!!.items.size)
+        assertEquals("ytvid123456", next.items.first().id)
+    }
+
+    @Test
+    fun `extractEngagementStats parses likeCount, commentCount, and publishedTime`() {
+        val raw = """
+        {
+          "contents": {
+            "twoColumnWatchNextResults": {
+              "results": {
+                "results": {
+                  "contents": [
+                    {
+                      "videoPrimaryInfoRenderer": {
+                        "relativeDateText": { "simpleText": "2 minggu yang lalu" },
+                        "videoActions": {
+                          "menuRenderer": {
+                            "topLevelButtons": [
+                              {
+                                "segmentedLikeDislikeButtonViewModel": {
+                                  "likeButtonViewModel": {
+                                    "toggleButtonViewModel": {
+                                      "toggleButtonViewModel": {
+                                        "defaultButtonViewModel": {
+                                          "buttonViewModel": {
+                                            "title": "10 rb"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "engagementPanels": [
+            {
+              "engagementPanelSectionListRenderer": {
+                "panelIdentifier": "engagement-panel-comments-section",
+                "header": {
+                  "engagementPanelTitleHeaderRenderer": {
+                    "contextualInfo": { "runs": [{ "text": "1,2 rb" }] }
+                  }
+                }
+              }
+            }
+          ]
+        }
+        """.trimIndent()
+        val stats = CommentsPageParser.extractEngagementStats(json.parseToJsonElement(raw).jsonObject)
+        assertEquals("10 rb", stats.likeCountText)
+        assertEquals("1,2 rb", stats.commentCountText)
+        assertEquals("2 minggu yang lalu", stats.publishedTimeText)
+    }
+
+    @Test
+    fun `parseSubtitleJson3 parses timedtext cues cleanly`() {
+        val raw = """
+        {
+          "events": [
+            { "tStartMs": 1200, "dDurationMs": 2400, "segs": [{ "utf8": "Halo semuanya" }] },
+            { "tStartMs": 4000, "dDurationMs": 1500, "segs": [{ "utf8": "Selamat " }, { "utf8": "datang" }] }
+          ]
+        }
+        """.trimIndent()
+        val cues = CommentsPageParser.parseSubtitleJson3(raw)
+        assertEquals(2, cues.size)
+        assertEquals("Halo semuanya", cues[0].text)
+        assertEquals(1200L, cues[0].startMs)
+        assertEquals("Selamat datang", cues[1].text)
     }
 }

@@ -149,6 +149,7 @@ fun PlayerTopHeaderBar(
     backdrop: LayerBackdrop?,
     glassIntensity: Float,
     modifier: Modifier = Modifier,
+    showAudioVideoToggle: Boolean = true,
 ) {
     Box(
         modifier = modifier
@@ -167,14 +168,16 @@ fun PlayerTopHeaderBar(
             )
         }
 
-        VideoAudioSegmentedPill(
-            videoMode = videoMode,
-            videoAvailable = videoAvailable,
-            onVideoModeChange = onVideoModeChange,
-            backdrop = backdrop,
-            glassIntensity = glassIntensity,
-            modifier = Modifier.align(Alignment.Center)
-        )
+        if (showAudioVideoToggle) {
+            VideoAudioSegmentedPill(
+                videoMode = videoMode,
+                videoAvailable = videoAvailable,
+                onVideoModeChange = onVideoModeChange,
+                backdrop = backdrop,
+                glassIntensity = glassIntensity,
+                modifier = Modifier.align(Alignment.Center)
+            )
+        }
 
         IconButton(
             onClick = onMenu,
@@ -298,6 +301,17 @@ internal object VideoStreamCache {
         resolvedStreams[videoId] = info
     }
 
+    fun removeResolved(videoId: String) = synchronized(resolvedStreams) {
+        resolvedStreams.remove(videoId)
+    }
+
+    fun bindTextureViewOnce(tv: TextureView, player: ExoPlayer) {
+        if (tv.tag !== player) {
+            player.setVideoTextureView(tv)
+            tv.tag = player
+        }
+    }
+
     fun isKnownAudioOnly(videoId: String): Boolean = synchronized(resolvedStreams) {
         failedAudioOnlyIds.contains(videoId)
     }
@@ -361,6 +375,8 @@ internal object VideoStreamCache {
 
 /**
  * In-player YouTube video stage synchronized with [PlayerConnection].
+ * Shares the persistent [ExoPlayer] hosted by [LocalVideoSession] so minimizing
+ * into In-App PiP or Android System PiP switches Viewports with zero re-buffering.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -372,12 +388,17 @@ fun VideoPlayerStage(
     showLyrics: Boolean = false,
     onToggleLyrics: (() -> Unit)? = null,
     showSubtitleInStage: Boolean = false,
+    isCcMode: Boolean = false,
+    preferredCcLang: String = "",
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var isForeground by remember {
-        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    val providedSession = LocalVideoSession.current
+    val session = providedSession ?: remember {
+        VideoSessionController().apply { videoMode = true }
+    }
+    if (providedSession == null) {
+        session.isSheetExpanded = isSheetExpanded
+        VideoPlaybackEngine(session = session, playerConnection = playerConnection)
     }
 
     val (videoQuality, onVideoQualityChange) = rememberEnumPreference(
@@ -386,290 +407,15 @@ fun VideoPlayerStage(
     )
 
     val audioIsPlaying by playerConnection.isPlaying.collectAsState()
-    var streamInfo by remember { mutableStateOf(VideoStreamCache.getResolved(mediaMetadata.id)) }
-    var resolvedForTrackId by remember { mutableStateOf(if (streamInfo != null) mediaMetadata.id else null) }
-    var isLoading by remember { mutableStateOf(streamInfo == null) }
-    var isBuffering by remember { mutableStateOf(true) }
-    var firstFrameRendered by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    var isAudioOnlyTrack by remember { mutableStateOf(false) }
-    var isFullscreen by remember { mutableStateOf(false) }
+    val streamInfo = session.streamInfo
+    val isLoading = session.isLoading
+    val isBuffering = session.isBuffering
+    val firstFrameRendered = session.firstFrameRendered
+    val errorMessage = session.errorMessage
+    val isAudioOnlyTrack = session.isAudioOnlyTrack
+    val isFullscreen = session.isFullscreen
+    val videoPlayer = session.exoPlayer
     var showOverlay by remember { mutableStateOf(false) }
-
-    // Fetch video stream URL + available resolutions once per track (reusing cached metadata when possible)
-    LaunchedEffect(mediaMetadata.id) {
-        firstFrameRendered = false
-        errorMessage = null
-        isAudioOnlyTrack = false
-        val cached = VideoStreamCache.getResolved(mediaMetadata.id)
-        if (cached != null) {
-            val target = if (cached.variants.isNotEmpty()) {
-                if (videoQuality == VideoQuality.LOWEST) {
-                    cached.variants.first()
-                } else {
-                    cached.variants.lastOrNull { it.height <= videoQuality.maxHeight } ?: cached.variants.first()
-                }
-            } else {
-                null
-            }
-            streamInfo = if (target != null && target.streamUrl != cached.streamUrl) {
-                cached.copy(
-                    streamUrl = target.streamUrl,
-                    qualityLabel = target.qualityLabel,
-                    currentHeight = target.height,
-                )
-            } else {
-                cached
-            }
-            resolvedForTrackId = mediaMetadata.id
-            isLoading = false
-            isBuffering = true
-            return@LaunchedEffect
-        }
-
-        isLoading = true
-        isBuffering = true
-        streamInfo = null
-        resolvedForTrackId = null
-        val artistName = mediaMetadata.artists.firstOrNull()?.name.orEmpty()
-        val result = withContext(Dispatchers.IO) {
-            YTPlayerUtils.resolveVideoStream(
-                videoId = mediaMetadata.id,
-                title = mediaMetadata.title,
-                artist = artistName,
-                durationSeconds = mediaMetadata.duration.takeIf { it > 0 },
-                maxHeight = videoQuality.maxHeight,
-            )
-        }
-        result.onSuccess { info ->
-            VideoStreamCache.putResolved(mediaMetadata.id, info)
-            streamInfo = info
-            resolvedForTrackId = mediaMetadata.id
-            isLoading = false
-        }.onFailure { err ->
-            isAudioOnlyTrack = err is YTPlayerUtils.AudioOnlyTrackException
-            if (isAudioOnlyTrack) {
-                VideoStreamCache.markAudioOnly(mediaMetadata.id)
-            }
-            errorMessage = err.message ?: "Video unavailable"
-            isFullscreen = false
-            isLoading = false
-            isBuffering = false
-        }
-    }
-
-    // Apply quality changes from Settings seamlessly using cached variants
-    LaunchedEffect(videoQuality) {
-        val current = streamInfo ?: return@LaunchedEffect
-        val variants = current.variants
-        if (variants.isEmpty()) return@LaunchedEffect
-        val target = if (videoQuality == VideoQuality.LOWEST) {
-            variants.first()
-        } else {
-            variants.lastOrNull { it.height <= videoQuality.maxHeight } ?: variants.first()
-        }
-        if (target.streamUrl != current.streamUrl) {
-            isBuffering = true
-            val updated = current.copy(
-                streamUrl = target.streamUrl,
-                qualityLabel = target.qualityLabel,
-                currentHeight = target.height,
-            )
-            VideoStreamCache.putResolved(mediaMetadata.id, updated)
-            streamInfo = updated
-        }
-    }
-
-    // Build ONE persistent ExoPlayer with fast startup buffer + pooled StreamFamily disk cache
-    val videoPlayer = remember {
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(
-                6_000,  // minBufferMs — keep runway for network dips
-                45_000, // maxBufferMs — buffer ahead smoothly
-                250,    // bufferForPlaybackMs — start video immediately without 1s stall
-                1_000,  // bufferForPlaybackAfterRebufferMs — quick resume after stall
-            )
-            .setPrioritizeTimeOverSizeThresholds(true)
-            .build()
-        ExoPlayer.Builder(context)
-            .setLoadControl(loadControl)
-            .build()
-    }
-
-    // Keep track of which track ID is currently loaded so quality changes preserve position & avoid black flash
-    var loadedTrackId by remember { mutableStateOf<String?>(null) }
-
-    // Swap media inside the SAME ExoPlayer instance whenever stream URL changes
-    LaunchedEffect(videoPlayer, streamInfo?.streamUrl, mediaMetadata.id, resolvedForTrackId) {
-        val info = streamInfo
-        if (info == null || resolvedForTrackId != mediaMetadata.id) {
-            videoPlayer.stop()
-            videoPlayer.clearMediaItems()
-            loadedTrackId = null
-            return@LaunchedEffect
-        }
-
-        val isSameTrack = loadedTrackId == mediaMetadata.id
-        val startPos = if (isSameTrack) {
-            videoPlayer.currentPosition.coerceAtLeast(0L)
-        } else {
-            playerConnection.player.currentPosition.coerceAtLeast(0L)
-        }
-
-        if (!isSameTrack) {
-            firstFrameRendered = false
-        }
-        isBuffering = true
-
-        val userAgent = info.userAgent
-        val mediaSourceFactory = DefaultMediaSourceFactory(VideoStreamCache.dataSourceFactory(context, userAgent))
-        val videoSource = mediaSourceFactory.createMediaSource(MediaItem.fromUri(info.streamUrl))
-        val finalSource = if (!info.syncedWithMainAudio && !info.audioStreamUrl.isNullOrBlank()) {
-            val audioSource = mediaSourceFactory.createMediaSource(MediaItem.fromUri(info.audioStreamUrl))
-            MergingMediaSource(videoSource, audioSource)
-        } else {
-            videoSource
-        }
-
-        videoPlayer.volume = if (info.hasOwnAudio && !info.syncedWithMainAudio) 1f else 0f
-        if (info.hasOwnAudio && !info.syncedWithMainAudio) {
-            val shouldPlay = playerConnection.player.playWhenReady
-            playerConnection.player.pause()
-            videoPlayer.setMediaSource(finalSource, startPos)
-            videoPlayer.playWhenReady = shouldPlay
-        } else {
-            videoPlayer.setMediaSource(finalSource, startPos)
-            videoPlayer.playWhenReady = playerConnection.player.isPlaying
-        }
-        videoPlayer.prepare()
-        loadedTrackId = mediaMetadata.id
-    }
-
-    // Track ExoPlayer readiness & first rendered video frame to eliminate black screen delay
-    DisposableEffect(videoPlayer) {
-        val listener = object : Player.Listener {
-            override fun onRenderedFirstFrame() {
-                firstFrameRendered = true
-                isBuffering = false
-            }
-
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                isBuffering = playbackState == Player.STATE_BUFFERING
-                if (playbackState == Player.STATE_READY) {
-                    firstFrameRendered = true
-                }
-            }
-        }
-        videoPlayer.addListener(listener)
-        onDispose {
-            videoPlayer.removeListener(listener)
-            videoPlayer.release()
-        }
-    }
-
-    // Track foreground lifecycle for background audio handoff
-    DisposableEffect(lifecycleOwner, videoPlayer, streamInfo) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_START -> isForeground = true
-                Lifecycle.Event.ON_STOP -> {
-                    isForeground = false
-                    val info = streamInfo
-                    if (info != null && info.hasOwnAudio && !info.syncedWithMainAudio) {
-                        val pos = videoPlayer.currentPosition.coerceAtLeast(0L)
-                        val wasPlaying = videoPlayer.isPlaying
-                        videoPlayer.pause()
-                        if (wasPlaying) {
-                            playerConnection.player.seekTo(pos)
-                            playerConnection.player.play()
-                        }
-                    } else {
-                        videoPlayer.pause()
-                    }
-                }
-                else -> {}
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
-    }
-
-    // Hand audio back cleanly when leaving video mode on a non-synced video track
-    DisposableEffect(streamInfo?.streamUrl) {
-        val info = streamInfo
-        onDispose {
-            if (info != null && info.hasOwnAudio && !info.syncedWithMainAudio && videoPlayer.isPlaying) {
-                val pos = videoPlayer.currentPosition.coerceAtLeast(0L)
-                playerConnection.player.seekTo(pos)
-                playerConnection.player.play()
-            }
-        }
-    }
-
-    // Tightly lock synced video to MusicService without keyframe stutter or multi-second lipsync lag
-    LaunchedEffect(videoPlayer, streamInfo?.streamUrl, audioIsPlaying, isSheetExpanded, isForeground) {
-        val info = streamInfo ?: return@LaunchedEffect
-        if (!isSheetExpanded || !isForeground) {
-            videoPlayer.pause()
-            return@LaunchedEffect
-        }
-        if (info.syncedWithMainAudio) {
-            var didInitialSnap = false
-            var lastHardSeekMs = 0L
-            while (true) {
-                val mainPlayer = playerConnection.player
-                val shouldPlay = mainPlayer.isPlaying
-                if (videoPlayer.playWhenReady != shouldPlay) {
-                    videoPlayer.playWhenReady = shouldPlay
-                }
-
-                val baseSpeed = mainPlayer.playbackParameters.speed.coerceAtLeast(0.25f)
-                val mainPos = mainPlayer.currentPosition
-                val vpReady = videoPlayer.playbackState == Player.STATE_READY
-
-                if (mainPos >= 0 && vpReady) {
-                    val drift = mainPos - videoPlayer.currentPosition // + means video is behind audio
-                    val now = android.os.SystemClock.elapsedRealtime()
-                    if (!didInitialSnap) {
-                        didInitialSnap = true
-                        // Main audio kept advancing while video prepared: snap once so lipsync starts tight
-                        if (abs(drift) > 220L) {
-                            videoPlayer.setPlaybackSpeed(baseSpeed)
-                            videoPlayer.seekTo((mainPos + 80L).coerceAtLeast(0L))
-                            lastHardSeekMs = now
-                            delay(200L)
-                            continue
-                        }
-                    }
-                    when {
-                        abs(drift) > 1_200L && now - lastHardSeekMs > 1_800L -> {
-                            videoPlayer.setPlaybackSpeed(baseSpeed)
-                            videoPlayer.seekTo((mainPos + 60L).coerceAtLeast(0L))
-                            lastHardSeekMs = now
-                        }
-                        shouldPlay && abs(drift) in 120L..1_200L -> {
-                            val factor = if (drift > 0L) 1.08f else 0.92f
-                            val targetSpeed = (baseSpeed * factor).coerceIn(0.5f, 2.0f)
-                            if (abs(videoPlayer.playbackParameters.speed - targetSpeed) > 0.01f) {
-                                videoPlayer.setPlaybackSpeed(targetSpeed)
-                            }
-                        }
-                        else -> {
-                            if (abs(videoPlayer.playbackParameters.speed - baseSpeed) > 0.01f) {
-                                videoPlayer.setPlaybackSpeed(baseSpeed)
-                            }
-                        }
-                    }
-                } else if (abs(videoPlayer.playbackParameters.speed - baseSpeed) > 0.01f) {
-                    videoPlayer.setPlaybackSpeed(baseSpeed)
-                }
-
-                delay(200L)
-            }
-        }
-    }
 
     // Auto-hide tap overlay (reset countdown whenever user taps resolution pill)
     LaunchedEffect(showOverlay, streamInfo?.streamUrl) {
@@ -762,15 +508,16 @@ fun VideoPlayerStage(
                     detectTapGestures(
                         onTap = { showOverlay = !showOverlay },
                         onDoubleTap = { offset ->
+                            val vp = videoPlayer ?: return@detectTapGestures
                             val deltaMs = if (offset.x < size.width / 2f) -10_000L else 10_000L
                             val isSynced = streamInfo?.syncedWithMainAudio != false
-                            val targetPlayer = if (isSynced) playerConnection.player else videoPlayer
+                            val targetPlayer = if (isSynced) playerConnection.player else vp
                             val newPos = (targetPlayer.currentPosition + deltaMs).coerceAtLeast(0L)
                             val dur = targetPlayer.duration
                             val clampedPos = if (dur > 0L) newPos.coerceAtMost(dur) else newPos
                             targetPlayer.seekTo(clampedPos)
                             if (isSynced) {
-                                videoPlayer.seekTo(clampedPos)
+                                vp.seekTo(clampedPos)
                             }
                             seekFeedback = if (deltaMs < 0) -10 else 10
                             seekFeedbackKey++
@@ -790,15 +537,15 @@ fun VideoPlayerStage(
                 )
             }
 
-            if (!isFullscreen) {
+            if (!isFullscreen && !session.inSystemPip && videoPlayer != null) {
                 AndroidView(
                     factory = { ctx ->
                         TextureView(ctx).apply {
-                            videoPlayer.setVideoTextureView(this)
+                            VideoStreamCache.bindTextureViewOnce(this, videoPlayer)
                         }
                     },
                     update = { tv ->
-                        videoPlayer.setVideoTextureView(tv)
+                        VideoStreamCache.bindTextureViewOnce(tv, videoPlayer)
                     },
                     modifier = Modifier
                         .fillMaxSize()
@@ -874,12 +621,14 @@ fun VideoPlayerStage(
                 )
             }
 
-            // Compact / landscape live synced subtitle overlay when split pane doesn't fit
+            // Compact / landscape / YouTube-Podcast CC live synced subtitle overlay
             if (showSubtitleInStage && showLyrics && errorMessage == null && firstFrameRendered) {
                 val inlineLyrics = rememberLiveLyricsState(
                     playerConnection = playerConnection,
                     mediaMetadata = mediaMetadata,
                     active = isSheetExpanded && !isFullscreen,
+                    isCcMode = isCcMode,
+                    preferredCcLang = preferredCcLang,
                 )
                 VideoLyricSubtitleOverlay(
                     lyrics = inlineLyrics,
@@ -960,7 +709,7 @@ fun VideoPlayerStage(
                         )
                         .padding(horizontal = 10.dp, vertical = 8.dp)
                 ) {
-                    if (streamInfo?.hasOwnAudio == true && streamInfo?.syncedWithMainAudio == false) {
+                    if (streamInfo?.hasOwnAudio == true && streamInfo?.syncedWithMainAudio == false && videoPlayer != null) {
                         var vpPlaying by remember { mutableStateOf(videoPlayer.isPlaying) }
                         LaunchedEffect(videoPlayer, showOverlay) {
                             vpPlaying = videoPlayer.isPlaying
@@ -971,7 +720,7 @@ fun VideoPlayerStage(
                                 .align(Alignment.Center)
                                 .size(48.dp)
                                 .clickable {
-                                    if (videoPlayer.isPlaying) videoPlayer.pause() else videoPlayer.play()
+                                    session.togglePlayback(playerConnection)
                                     vpPlaying = videoPlayer.isPlaying
                                 }
                         ) {
@@ -983,20 +732,31 @@ fun VideoPlayerStage(
                         }
                     }
 
-                    // Tap-to-cycle resolution label (transparent + drop shadow)
-                    QualityCycleLabel(
-                        info = streamInfo,
-                        fallbackLabel = videoQuality.shortLabel,
-                        textShadow = overlayShadow,
-                        fontSize = 12.sp,
-                        onCycle = { updated, chosenQuality ->
-                            isBuffering = true
-                            VideoStreamCache.putResolved(mediaMetadata.id, updated)
-                            streamInfo = updated
-                            onVideoQualityChange(chosenQuality)
-                        },
+                    // Tap-to-cycle resolution & speed labels (transparent + drop shadow)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.align(Alignment.BottomStart),
-                    )
+                    ) {
+                        QualityCycleLabel(
+                            info = streamInfo,
+                            fallbackLabel = videoQuality.shortLabel,
+                            textShadow = overlayShadow,
+                            fontSize = 12.sp,
+                            onCycle = { updated, chosenQuality ->
+                                session.isBuffering = true
+                                VideoStreamCache.putResolved(mediaMetadata.id, updated)
+                                session.streamInfo = updated
+                                onVideoQualityChange(chosenQuality)
+                            },
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        SpeedCycleLabel(
+                            speed = session.playbackSpeed,
+                            textShadow = overlayShadow,
+                            fontSize = 12.sp,
+                            onCycle = { session.cyclePlaybackSpeed(playerConnection) },
+                        )
+                    }
 
                     Box(
                         contentAlignment = Alignment.Center,
@@ -1005,7 +765,7 @@ fun VideoPlayerStage(
                             .size(36.dp)
                             .clickable {
                                 showOverlay = false
-                                isFullscreen = true
+                                session.isFullscreen = true
                             }
                     ) {
                         ShadowedVideoIcon(
@@ -1019,7 +779,7 @@ fun VideoPlayerStage(
         }
     }
 
-    if (isFullscreen && streamInfo != null) {
+    if (isFullscreen && streamInfo != null && videoPlayer != null) {
         val canSkipPrev by playerConnection.canSkipPrevious.collectAsState()
         val canSkipNext by playerConnection.canSkipNext.collectAsState()
         val isSynced = streamInfo?.syncedWithMainAudio != false
@@ -1062,7 +822,7 @@ fun VideoPlayerStage(
         }
 
         Dialog(
-            onDismissRequest = { isFullscreen = false },
+            onDismissRequest = { session.isFullscreen = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
             BoxWithConstraints(
@@ -1104,11 +864,11 @@ fun VideoPlayerStage(
                 AndroidView(
                     factory = { ctx ->
                         TextureView(ctx).apply {
-                            videoPlayer.setVideoTextureView(this)
+                            VideoStreamCache.bindTextureViewOnce(this, videoPlayer)
                         }
                     },
                     update = { tv ->
-                        videoPlayer.setVideoTextureView(tv)
+                        VideoStreamCache.bindTextureViewOnce(tv, videoPlayer)
                     },
                     modifier = if (fullscreenFill) {
                         Modifier.fillMaxSize()
@@ -1156,13 +916,15 @@ fun VideoPlayerStage(
                     }
                 }
 
-                // Live synced lyric subtitle in Fullscreen (No background + drop shadow)
+                // Live synced lyric / CC subtitle in Fullscreen (No background + drop shadow)
                 if (showLyrics && errorMessage == null) {
                     val fsLyrics = rememberLiveLyricsState(
                         playerConnection = playerConnection,
                         mediaMetadata = mediaMetadata,
                         active = isFullscreen && showLyrics,
                         overridePositionMs = fsPosition,
+                        isCcMode = isCcMode,
+                        preferredCcLang = preferredCcLang,
                     )
                     VideoLyricSubtitleOverlay(
                         lyrics = fsLyrics,
@@ -1257,12 +1019,8 @@ fun VideoPlayerStage(
                                 modifier = Modifier
                                     .size(64.dp)
                                     .clickable {
-                                        if (isSynced) {
-                                            playerConnection.togglePlayPause()
-                                        } else {
-                                            if (videoPlayer.isPlaying) videoPlayer.pause() else videoPlayer.play()
-                                            vpPlaying = videoPlayer.isPlaying
-                                        }
+                                        session.togglePlayback(playerConnection)
+                                        vpPlaying = videoPlayer.isPlaying
                                         fsInteractionTick++
                                     }
                             ) {
@@ -1348,10 +1106,20 @@ fun VideoPlayerStage(
                                         textShadow = overlayShadow,
                                         fontSize = 13.sp,
                                         onCycle = { updated, chosenQuality ->
-                                            isBuffering = true
+                                            session.isBuffering = true
                                             VideoStreamCache.putResolved(mediaMetadata.id, updated)
-                                            streamInfo = updated
+                                            session.streamInfo = updated
                                             onVideoQualityChange(chosenQuality)
+                                            fsInteractionTick++
+                                        },
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    SpeedCycleLabel(
+                                        speed = session.playbackSpeed,
+                                        textShadow = overlayShadow,
+                                        fontSize = 13.sp,
+                                        onCycle = {
+                                            session.cyclePlaybackSpeed(playerConnection)
                                             fsInteractionTick++
                                         },
                                     )
@@ -1397,7 +1165,7 @@ fun VideoPlayerStage(
                                         contentAlignment = Alignment.Center,
                                         modifier = Modifier
                                             .size(38.dp)
-                                            .clickable { isFullscreen = false }
+                                            .clickable { session.isFullscreen = false }
                                     ) {
                                         ShadowedVideoIcon(
                                             imageVector = Icons.Rounded.FullscreenExit,
@@ -1493,6 +1261,34 @@ private fun QualityCycleLabel(
                     onCycle(updated, VideoQuality.forHeight(next.height))
                 }
             }
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+    )
+}
+
+@Composable
+private fun SpeedCycleLabel(
+    speed: Float,
+    textShadow: Shadow,
+    fontSize: TextUnit,
+    onCycle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label = when {
+        kotlin.math.abs(speed - 1.25f) < 0.05f -> "1.25x"
+        kotlin.math.abs(speed - 1.5f) < 0.05f -> "1.5x"
+        kotlin.math.abs(speed - 2.0f) < 0.05f -> "2x"
+        else -> "1x"
+    }
+    Text(
+        text = label,
+        color = SanfaPureWhite,
+        style = TextStyle(
+            fontSize = fontSize,
+            fontWeight = FontWeight.SemiBold,
+            shadow = textShadow,
+        ),
+        modifier = modifier
+            .clickable(onClick = onCycle)
             .padding(horizontal = 8.dp, vertical = 6.dp)
     )
 }

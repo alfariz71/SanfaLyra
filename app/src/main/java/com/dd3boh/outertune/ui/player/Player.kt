@@ -42,6 +42,20 @@ import com.dd3boh.outertune.constants.OutputPillKey
 import com.dd3boh.outertune.constants.QueueBackClosesPlayerKey
 import com.dd3boh.outertune.constants.QueueLeftOpenKey
 import androidx.compose.material.icons.automirrored.rounded.Comment
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.TextButton
+import com.dd3boh.outertune.constants.PreferredCcLangKey
+import com.dd3boh.outertune.lyrics.CcLanguageOption
+import com.dd3boh.outertune.lyrics.CcSubtitleHelper
+import com.zionhuang.innertube.YouTube
+import com.zionhuang.innertube.models.VideoEngagementStats
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.rounded.Favorite
@@ -458,21 +472,30 @@ fun BottomSheetPlayer(
     val onBackgroundColor = onPlayerBackground(playerBackground, useDarkTheme)
 
     var showLyrics by rememberPreference(ShowLyricsKey, defaultValue = false)
+    val videoSession = LocalVideoSession.current
     val externalPlayEpoch by playerConnection.externalPlayEpoch.collectAsState()
     var lastSeenPlayEpoch by rememberSaveable { mutableLongStateOf(externalPlayEpoch) }
-    var videoMode by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(externalPlayEpoch) {
-        if (externalPlayEpoch != lastSeenPlayEpoch) {
+    var localVideoMode by rememberSaveable { mutableStateOf(false) }
+    val videoMode = videoSession?.videoMode ?: localVideoMode
+    val onVideoModeChange: (Boolean) -> Unit = { wantVideo ->
+        if (videoSession != null) videoSession.videoMode = wantVideo else localVideoMode = wantVideo
+    }
+    LaunchedEffect(videoSession, state.isExpanded) {
+        videoSession?.isSheetExpanded = state.isExpanded
+    }
+    LaunchedEffect(externalPlayEpoch, videoSession) {
+        if (videoSession == null && externalPlayEpoch != lastSeenPlayEpoch) {
             lastSeenPlayEpoch = externalPlayEpoch
-            videoMode = false
+            localVideoMode = (mediaMetadata?.isYouTubeVideo == true)
         }
     }
     val videoQuality by rememberEnumPreference(PlayerVideoQualityKey, defaultValue = VideoQuality.Q_480P)
     val videoAvailable = mediaMetadata?.isLocal == false
-    val isVideoActive = videoMode && videoAvailable && state.isExpanded
-    LaunchedEffect(mediaMetadata?.id, state.isExpanded, videoAvailable, videoQuality) {
+    val showAudioVideoToggle = mediaMetadata?.isYouTubeVideo != true
+    val isVideoActive = videoMode && videoAvailable && state.isExpanded && videoSession?.inSystemPip != true
+    LaunchedEffect(mediaMetadata?.id, state.isExpanded, videoAvailable, videoQuality, videoSession) {
         val current = mediaMetadata ?: return@LaunchedEffect
-        if (state.isExpanded && videoAvailable && !videoMode) {
+        if (videoSession == null && state.isExpanded && videoAvailable && !videoMode) {
             VideoStreamCache.prefetch(current, maxHeight = videoQuality.maxHeight)
         }
     }
@@ -604,13 +627,19 @@ fun BottomSheetPlayer(
     // after a restart: nothing was read then, and the time stood still through a seek (the end-to-end test of
     // 29 Nov 2026). Never with an empty player, which has nothing to read.
     val loadedUnprepared = playbackState == STATE_IDLE && restoredPosition == null && queueWindows.isNotEmpty()
-    LaunchedEffect(playbackState, songId, lifecycleOwner, loadedUnprepared) {
-        if (playbackState != STATE_READY && !loadedUnprepared) return@LaunchedEffect
+    LaunchedEffect(playbackState, songId, lifecycleOwner, loadedUnprepared, videoSession?.isStandaloneActive) {
+        if (playbackState != STATE_READY && !loadedUnprepared && videoSession?.isStandaloneActive != true) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) {
                 delay(500)
-                position = playerConnection.player.currentPosition
-                duration = playerConnection.player.duration
+                val vp = videoSession?.takeIf { it.isStandaloneActive }?.exoPlayer
+                if (vp != null) {
+                    position = vp.currentPosition.coerceAtLeast(0L)
+                    duration = vp.duration.takeIf { it > 0L } ?: playerConnection.player.duration
+                } else {
+                    position = playerConnection.player.currentPosition
+                    duration = playerConnection.player.duration
+                }
             }
         }
     }
@@ -1142,6 +1171,33 @@ fun BottomSheetPlayer(
             val inRoom = room != null
             var showRoom by rememberSaveable { mutableStateOf(false) }
             if (showRoom) TogetherSheet(onDismiss = { showRoom = false })
+
+            var preferredCcLang by rememberPreference(PreferredCcLangKey, defaultValue = "")
+            var showCcLangDialog by rememberSaveable { mutableStateOf(false) }
+            var engagementStats by remember(mediaMetadata?.id) { mutableStateOf<VideoEngagementStats?>(null) }
+            LaunchedEffect(mediaMetadata?.id, mediaMetadata?.isLocal) {
+                val active = mediaMetadata
+                if (active == null || active.isLocal) {
+                    engagementStats = null
+                } else {
+                    engagementStats = runCatching { YouTube.videoEngagement(active.id).getOrNull() }.getOrNull()
+                }
+            }
+            val isCcMedia = mediaMetadata?.isYouTubeVideo == true || mediaMetadata?.isPodcast == true
+
+            if (showCcLangDialog) {
+                val activeSong = mediaMetadata
+                if (activeSong != null && !activeSong.isLocal) {
+                    CcLanguagePickerDialog(
+                        videoId = activeSong.id,
+                        currentCode = preferredCcLang,
+                        onSelect = { code -> preferredCcLang = code },
+                        onDismiss = { showCcLangDialog = false },
+                    )
+                } else {
+                    showCcLangDialog = false
+                }
+            }
 
             var showCommentsSheet by rememberSaveable { mutableStateOf(false) }
             if (showCommentsSheet) {
@@ -1736,8 +1792,9 @@ fun BottomSheetPlayer(
 
             val controlsContent: @Composable ColumnScope.(MediaMetadata) -> Unit = { mediaMetadata ->
                 Log.v(TAG, "PLR-3.xb")
+                val effectiveIsPlaying = videoSession?.isPlayingNow(isPlaying) ?: isPlaying
                 val playPauseRoundness by animateDpAsState(
-                    targetValue = if (isPlaying) controlSizes.playingCorner else controlSizes.pausedCorner,
+                    targetValue = if (effectiveIsPlaying) controlSizes.playingCorner else controlSizes.pausedCorner,
                     animationSpec = tween(durationMillis = 100, easing = LinearEasing),
                     label = "playPauseRoundness"
                 )
@@ -1823,6 +1880,18 @@ fun BottomSheetPlayer(
                                     )
                                 }
                             }
+                            val releaseTimeText = mediaMetadata.publishedTime?.takeIf { it.isNotBlank() }
+                                ?: engagementStats?.publishedTimeText?.takeIf { it.isNotBlank() }
+                            if (releaseTimeText != null) {
+                                Text(
+                                    text = if (mediaMetadata.artists.isNotEmpty()) " • $releaseTimeText" else releaseTimeText,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontSize = artistSize,
+                                    color = onBackgroundColor.copy(alpha = 0.72f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
 
@@ -1831,7 +1900,7 @@ fun BottomSheetPlayer(
                     }
                 }
 
-                // SS3 quick action pills directly above the SeekBar & Play button: Like | Lyrics | Comments
+                // SS3 quick action pills directly above the SeekBar & Play button: Like | Lyrics/CC | Comments
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1846,9 +1915,14 @@ fun BottomSheetPlayer(
                         )
                 ) {
                     val likedNow = currentSong?.song?.liked == true
+                    val likeCount = if (mediaMetadata.isLocal) null else engagementStats?.likeCountText
+                    val commentCount = if (mediaMetadata.isLocal) null else engagementStats?.commentCountText
                     PlayerQuickPill(
                         icon = if (likedNow) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        label = stringResource(if (likedNow) R.string.pill_liked else R.string.pill_like),
+                        label = buildMinimalCountLabel(
+                            likeCount,
+                            stringResource(if (likedNow) R.string.pill_liked else R.string.pill_like),
+                        ),
                         selected = likedNow,
                         onBackgroundColor = onBackgroundColor,
                         liquidGlass = liquidGlass,
@@ -1857,20 +1931,44 @@ fun BottomSheetPlayer(
                             playerConnection.toggleLike()
                         },
                     )
-                    PlayerQuickPill(
-                        icon = Icons.Rounded.Lyrics,
-                        label = stringResource(R.string.pill_lyrics),
-                        selected = showLyrics,
-                        onBackgroundColor = onBackgroundColor,
-                        liquidGlass = liquidGlass,
-                        onClick = {
-                            haptic.felt(Feel.FIRM, HapticFeedbackType.ContextClick)
-                            toggleLyrics()
-                        },
-                    )
+                    if (isCcMedia) {
+                        CcDualQuickPill(
+                            label = stringResource(R.string.pill_cc),
+                            selected = showLyrics,
+                            onBackgroundColor = onBackgroundColor,
+                            liquidGlass = liquidGlass,
+                            onToggleCc = {
+                                haptic.felt(Feel.FIRM, HapticFeedbackType.ContextClick)
+                                toggleLyrics()
+                            },
+                            onOpenLanguage = {
+                                haptic.tapTick()
+                                if (mediaMetadata.isLocal) {
+                                    Toaster.show(context, R.string.cc_no_subtitles)
+                                } else {
+                                    showCcLangDialog = true
+                                }
+                            },
+                        )
+                    } else {
+                        PlayerQuickPill(
+                            icon = Icons.Rounded.Lyrics,
+                            label = stringResource(R.string.pill_lyrics),
+                            selected = showLyrics,
+                            onBackgroundColor = onBackgroundColor,
+                            liquidGlass = liquidGlass,
+                            onClick = {
+                                haptic.felt(Feel.FIRM, HapticFeedbackType.ContextClick)
+                                toggleLyrics()
+                            },
+                        )
+                    }
                     PlayerQuickPill(
                         icon = Icons.AutoMirrored.Rounded.Comment,
-                        label = stringResource(R.string.comments),
+                        label = buildMinimalCountLabel(
+                            commentCount,
+                            stringResource(R.string.comments),
+                        ),
                         selected = showCommentsSheet,
                         onBackgroundColor = onBackgroundColor,
                         liquidGlass = liquidGlass,
@@ -1914,6 +2012,9 @@ fun BottomSheetPlayer(
                                     // saved position at TIME_UNSET for an ordinary song change).
                                     playerConnection.service.queueBoard.getCurrentQueue()?.lastSongPos = it
                                     playerConnection.restoredPosition.value = it
+                                } else if (videoSession?.isStandaloneActive == true && videoSession.exoPlayer != null) {
+                                    videoSession.exoPlayer?.seekTo(it)
+                                    position = it
                                 } else {
                                     playerConnection.player.seekTo(it)
                                     position = it
@@ -2069,7 +2170,7 @@ fun BottomSheetPlayer(
                                         // One call. Loading the saved queue never prepares, and the
                                         // toggle used to flip playWhenReady instead of starting, so this
                                         // took up to three taps to make a sound. See the connection.
-                                        playerConnection.togglePlayPause()
+                                        videoSession?.togglePlayback(playerConnection) ?: playerConnection.togglePlayPause()
                                         // play/pause is slightly harder haptic
                                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                     }
@@ -2080,10 +2181,10 @@ fun BottomSheetPlayer(
                                     imageVector = when {
                                         roomMuteButton -> if (roomMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp
                                         playbackState == STATE_ENDED -> Icons.Rounded.Replay
-                                        isPlaying -> Icons.Rounded.Pause
+                                        effectiveIsPlaying -> Icons.Rounded.Pause
                                         else -> Icons.Rounded.PlayArrow
                                     },
-                                    contentDescription = if (roomMuteButton) muteName(roomMuted) else playPauseName(isPlaying && playbackState != STATE_ENDED),
+                                    contentDescription = if (roomMuteButton) muteName(roomMuted) else playPauseName(effectiveIsPlaying && playbackState != STATE_ENDED),
                                     colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimary),
                                     modifier = Modifier
                                         .align(Alignment.Center)
@@ -2222,11 +2323,11 @@ fun BottomSheetPlayer(
                             .fillMaxHeight()
                             .nestedScroll(state.preUpPostDownNestedScrollConnection)
                     ) {
-                        if (mediaMetadata != null) {
+                        if (mediaMetadata != null && showAudioVideoToggle) {
                             VideoAudioSegmentedPill(
                                 videoMode = videoMode && videoAvailable,
                                 videoAvailable = videoAvailable,
-                                onVideoModeChange = { wantVideo -> videoMode = wantVideo },
+                                onVideoModeChange = onVideoModeChange,
                                 backdrop = buttonBackdrop,
                                 glassIntensity = glassIntensity,
                                 modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)
@@ -2247,8 +2348,10 @@ fun BottomSheetPlayer(
                                     playerConnection = playerConnection,
                                     isSheetExpanded = state.isExpanded,
                                     showLyrics = showLyrics,
+                                    isCcMode = isCcMedia,
+                                    preferredCcLang = preferredCcLang,
                                     onToggleLyrics = toggleLyrics,
-                                    onSwitchToAudio = { videoMode = false },
+                                    onSwitchToAudio = { onVideoModeChange(false) },
                                     onBackgroundColor = onBackgroundColor,
                                     modifier = Modifier.fillMaxSize()
                                 )
@@ -2378,17 +2481,18 @@ fun BottomSheetPlayer(
                             onMenu = showPlayerMenu,
                             videoMode = videoMode && videoAvailable,
                             videoAvailable = videoAvailable,
-                            onVideoModeChange = { wantVideo -> videoMode = wantVideo },
+                            onVideoModeChange = onVideoModeChange,
                             contentColor = onBackgroundColor,
                             backdrop = buttonBackdrop,
                             glassIntensity = glassIntensity,
+                            showAudioVideoToggle = showAudioVideoToggle,
                             modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
                         )
-                    } else if (mediaMetadata != null) {
+                    } else if (mediaMetadata != null && showAudioVideoToggle) {
                         VideoAudioSegmentedPill(
                             videoMode = videoMode && videoAvailable,
                             videoAvailable = videoAvailable,
-                            onVideoModeChange = { wantVideo -> videoMode = wantVideo },
+                            onVideoModeChange = onVideoModeChange,
                             backdrop = buttonBackdrop,
                             glassIntensity = glassIntensity,
                             modifier = Modifier
@@ -2412,8 +2516,10 @@ fun BottomSheetPlayer(
                                 playerConnection = playerConnection,
                                 isSheetExpanded = state.isExpanded,
                                 showLyrics = showLyrics,
+                                isCcMode = isCcMedia,
+                                preferredCcLang = preferredCcLang,
                                 onToggleLyrics = toggleLyrics,
-                                onSwitchToAudio = { videoMode = false },
+                                onSwitchToAudio = { onVideoModeChange(false) },
                                 onBackgroundColor = onBackgroundColor,
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -3313,6 +3419,9 @@ private fun OptionalLongPressLabel(label: String?, modifier: Modifier = Modifier
 /** How a seek bar held in a room is drawn: as Material draws a disabled control's content. */
 private const val HELD_BAR_ALPHA = 0.38f
 
+private fun buildMinimalCountLabel(count: String?, baseLabel: String): String =
+    count?.trim()?.takeIf { it.isNotEmpty() }?.let { "$it $baseLabel" } ?: baseLabel
+
 @Composable
 private fun PlayerQuickPill(
     icon: ImageVector,
@@ -3357,4 +3466,212 @@ private fun PlayerQuickPill(
             maxLines = 1,
         )
     }
+}
+
+@Composable
+private fun CcDualQuickPill(
+    label: String,
+    selected: Boolean,
+    onBackgroundColor: Color,
+    liquidGlass: Boolean,
+    onToggleCc: () -> Unit,
+    onOpenLanguage: () -> Unit,
+) {
+    val bgAlpha = when {
+        selected -> 0.24f
+        liquidGlass -> 0.13f
+        else -> 0.10f
+    }
+    val borderAlpha = when {
+        selected -> 0.44f
+        liquidGlass -> 0.24f
+        else -> 0.14f
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .height(34.dp)
+            .clip(CircleShape)
+            .background(onBackgroundColor.copy(alpha = bgAlpha))
+            .border(0.8.dp, onBackgroundColor.copy(alpha = borderAlpha), CircleShape),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier
+                .fillMaxHeight()
+                .combinedClickable(
+                    onClick = onToggleCc,
+                    onLongClick = onOpenLanguage,
+                )
+                .padding(start = 13.dp, end = 8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ClosedCaption,
+                contentDescription = null,
+                tint = onBackgroundColor,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = onBackgroundColor,
+                maxLines = 1,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .width(0.8.dp)
+                .height(16.dp)
+                .background(onBackgroundColor.copy(alpha = if (selected) 0.35f else 0.22f))
+        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(30.dp)
+                .clickable(onClick = onOpenLanguage)
+                .padding(end = 3.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.MoreVert,
+                contentDescription = stringResource(R.string.cc_language_title),
+                tint = onBackgroundColor.copy(alpha = 0.9f),
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CcLanguagePickerDialog(
+    videoId: String,
+    currentCode: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var loading by remember(videoId) { mutableStateOf(true) }
+    var options by remember(videoId) { mutableStateOf<List<CcLanguageOption>>(emptyList()) }
+
+    LaunchedEffect(videoId) {
+        loading = true
+        options = CcSubtitleHelper.availableOptions(videoId)
+        loading = false
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = stringResource(R.string.cc_language_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+        },
+        text = {
+            if (loading) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 20.dp),
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 340.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                onSelect("")
+                                onDismiss()
+                            }
+                            .padding(vertical = 6.dp, horizontal = 4.dp),
+                    ) {
+                        RadioButton(
+                            selected = currentCode.isBlank(),
+                            onClick = {
+                                onSelect("")
+                                onDismiss()
+                            },
+                        )
+                        Text(
+                            text = stringResource(R.string.cc_auto_default),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
+                    if (options.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.cc_no_subtitles),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        )
+                    } else {
+                        options.forEach { opt ->
+                            val subtitleTag = if (opt.isAutoTranslate) stringResource(R.string.cc_auto_translate) else null
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        onSelect(opt.code)
+                                        onDismiss()
+                                    }
+                                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                            ) {
+                                RadioButton(
+                                    selected = currentCode == opt.code,
+                                    onClick = {
+                                        onSelect(opt.code)
+                                        onDismiss()
+                                    },
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = opt.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (subtitleTag != null) {
+                                        Text(
+                                            text = subtitleTag,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
+                                if (currentCode == opt.code) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(android.R.string.cancel))
+            }
+        },
+    )
 }

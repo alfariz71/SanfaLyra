@@ -33,6 +33,7 @@ data class SongItem(
      * (OMV), an upload (UGC) or an episode. Null where the list it came from does not say.
      */
     val musicVideoType: String? = null,
+    val publishedTime: String? = null,
 ) : YTItem() {
     override val shareLink: String
         get() = "https://music.youtube.com/watch?v=$id"

@@ -1357,7 +1357,7 @@ class HomeViewModel @Inject constructor(
             }.onFailure { Log.w("HomeViewModel", "Could not keep the Quick picks row", it) }
         }
     }
-    enum class HomeFeedMode { ALL, SONGS, VIDEOS, PODCASTS, ARTISTS, ALBUMS }
+    enum class HomeFeedMode { ALL, SONGS, VIDEOS, YOUTUBE, PODCASTS, ARTISTS, ALBUMS }
 
     val homeFeedMode = MutableStateFlow(HomeFeedMode.ALL)
     val podcastShelves = MutableStateFlow<List<HomePage.Section>>(emptyList())
@@ -1366,6 +1366,12 @@ class HomeViewModel @Inject constructor(
 
     val videoShelves = MutableStateFlow<List<HomePage.Section>>(emptyList())
     val videoLoading = MutableStateFlow(false)
+
+    val youtubeShelves = MutableStateFlow<List<HomePage.Section>>(emptyList())
+    val youtubeLoading = MutableStateFlow(false)
+    val youtubeMoreLoading = MutableStateFlow(false)
+    val youtubeSectionLoading = MutableStateFlow<Set<Int>>(emptySet())
+    private var youtubeMorePage = 0
 
     val artistShelves = MutableStateFlow<List<HomePage.Section>>(emptyList())
     val artistLoading = MutableStateFlow(false)
@@ -1380,6 +1386,7 @@ class HomeViewModel @Inject constructor(
         when (mode) {
             HomeFeedMode.ALL -> loadAllModeShelves(force = false)
             HomeFeedMode.VIDEOS -> if (videoShelves.value.isEmpty() && !videoLoading.value) loadVideoShelves()
+            HomeFeedMode.YOUTUBE -> if (youtubeShelves.value.isEmpty() && !youtubeLoading.value) loadYouTubeShelves()
             HomeFeedMode.PODCASTS -> if (podcastShelves.value.isEmpty() && !podcastLoading.value) loadPodcastShelves()
             HomeFeedMode.ARTISTS -> if (artistShelves.value.isEmpty() && !artistLoading.value) loadArtistShelves()
             HomeFeedMode.ALBUMS -> if (albumShelves.value.isEmpty() && !albumLoading.value) loadAlbumShelves()
@@ -1392,6 +1399,7 @@ class HomeViewModel @Inject constructor(
         if ((podcastShelves.value.isEmpty() || force) && !podcastLoading.value) loadPodcastShelves()
         if ((artistShelves.value.isEmpty() || force) && !artistLoading.value) loadArtistShelves()
         if ((albumShelves.value.isEmpty() || force) && !albumLoading.value) loadAlbumShelves()
+        if (force && !youtubeLoading.value) loadYouTubeShelves()
     }
 
     private fun isMusicTrack(song: Song): Boolean =
@@ -1446,6 +1454,84 @@ class HomeViewModel @Inject constructor(
         beforeFetch = { topSeedArtistNames() },
         fetcher = { seeds -> YouTube.homeVideoShelves(seeds) },
     )
+
+    private fun loadYouTubeShelves() {
+        youtubeMorePage = 0
+        youtubeSectionLoading.value = emptySet()
+        viewModelScope.launch(Dispatchers.IO) {
+            youtubeLoading.value = true
+            val watched = runCatching {
+                com.dd3boh.outertune.utils.WatchedYouTubeHistory.read(context.filesDir)
+            }.getOrDefault(emptyList())
+            val seeds = watched.map { it.id to it.title }
+            val channels = watched.mapNotNull { it.channel.takeIf(String::isNotBlank) }.distinct()
+            YouTube.homeYouTubeShelves(watchedSeeds = seeds, watchedChannels = channels)
+                .onSuccess { shelves ->
+                    if (shelves.isNotEmpty()) youtubeShelves.value = shelves
+                }
+                .onFailure { reportException(it) }
+            youtubeLoading.value = false
+        }
+    }
+
+    fun loadMoreYouTubeShelf(sectionIndex: Int) {
+        val current = youtubeShelves.value
+        val target = current.getOrNull(sectionIndex) ?: return
+        val cont = target.continuation ?: return
+        if (sectionIndex in youtubeSectionLoading.value) return
+        youtubeSectionLoading.value = youtubeSectionLoading.value + sectionIndex
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                YouTube.homeYouTubeSectionContinuation(cont)
+                    .onSuccess { res ->
+                        val latest = youtubeShelves.value.toMutableList()
+                        val sec = latest.getOrNull(sectionIndex) ?: return@onSuccess
+                        val merged = (sec.items + res.items).distinctBy { it.id }
+                        latest[sectionIndex] = sec.copy(
+                            items = merged,
+                            continuation = res.continuation,
+                        )
+                        youtubeShelves.value = latest
+                    }
+                    .onFailure { reportException(it) }
+            } finally {
+                youtubeSectionLoading.value = youtubeSectionLoading.value - sectionIndex
+            }
+        }
+    }
+
+    fun loadMoreYouTubeFeed() {
+        if (homeFeedMode.value != HomeFeedMode.YOUTUBE) return
+        if (youtubeLoading.value || youtubeMoreLoading.value) return
+        youtubeMoreLoading.value = true
+        val page = youtubeMorePage
+        youtubeMorePage += 1
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val watched = runCatching {
+                    com.dd3boh.outertune.utils.WatchedYouTubeHistory.read(context.filesDir)
+                }.getOrDefault(emptyList())
+                val seeds = watched.map { it.id to it.title }
+                YouTube.homeYouTubeMoreShelves(watchedSeeds = seeds, pageIndex = page)
+                    .onSuccess { extra ->
+                        if (extra.isNotEmpty()) {
+                            val current = youtubeShelves.value
+                            val seenIds = current.flatMap { s -> s.items.map { it.id } }.toMutableSet()
+                            val appended = extra.mapNotNull { sec ->
+                                val freshItems = sec.items.filter { seenIds.add(it.id) }
+                                if (freshItems.isEmpty()) null else sec.copy(items = freshItems)
+                            }
+                            if (appended.isNotEmpty()) {
+                                youtubeShelves.value = current + appended
+                            }
+                        }
+                    }
+                    .onFailure { reportException(it) }
+            } finally {
+                youtubeMoreLoading.value = false
+            }
+        }
+    }
 
     private fun loadArtistShelves() = loadModeShelves(
         loadingFlow = artistLoading,
@@ -1754,6 +1840,7 @@ class HomeViewModel @Inject constructor(
         } else {
             when (homeFeedMode.value) {
                 HomeFeedMode.VIDEOS -> if (videoShelves.value.isEmpty() && !videoLoading.value) loadVideoShelves()
+                HomeFeedMode.YOUTUBE -> if (youtubeShelves.value.isEmpty() && !youtubeLoading.value) loadYouTubeShelves()
                 HomeFeedMode.PODCASTS -> if (podcastShelves.value.isEmpty() && !podcastLoading.value) loadPodcastShelves()
                 HomeFeedMode.ARTISTS -> if (artistShelves.value.isEmpty() && !artistLoading.value) loadArtistShelves()
                 HomeFeedMode.ALBUMS -> if (albumShelves.value.isEmpty() && !albumLoading.value) loadAlbumShelves()

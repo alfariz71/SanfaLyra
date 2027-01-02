@@ -1031,6 +1031,7 @@ object YTPlayerUtils {
         val currentHeight: Int = 0,
         val variants: List<VideoVariant> = emptyList(),
         val audioStreamUrl: String? = null,
+        val clientName: String? = null,
     )
 
     /**
@@ -1046,13 +1047,16 @@ object YTPlayerUtils {
         artist: String,
         durationSeconds: Int?,
         maxHeight: Int = 480,
+        skipClients: Set<String> = emptySet(),
     ): Result<VideoStreamInfo> = runCatchingCancellable {
         val initialClients = listOf(
             YouTubeClient.VISIONOS,
             YouTubeClient.VISIONOS_1_04,
             YouTubeClient.ANDROID_VR_NO_AUTH,
             YouTubeClient.IOS,
-        )
+        ).filterNot { it.clientName in skipClients }.ifEmpty {
+            listOf(YouTubeClient.ANDROID_VR_NO_AUTH, YouTubeClient.IOS)
+        }
         var initialClient: YouTubeClient? = null
         var initialResponse: PlayerResponse? = null
         for (client in initialClients) {
@@ -1089,6 +1093,7 @@ object YTPlayerUtils {
                         maxHeight = maxHeight,
                         preloadedClient = null,
                         preloadedResponse = null,
+                        skipClients = skipClients,
                     )?.let { return@runCatchingCancellable it }
                 }
             }
@@ -1102,6 +1107,7 @@ object YTPlayerUtils {
             maxHeight = maxHeight,
             preloadedClient = initialClient,
             preloadedResponse = initialResponse,
+            skipClients = skipClients,
         ) ?: error("No playable video stream available")
     }
 
@@ -1136,13 +1142,16 @@ object YTPlayerUtils {
         maxHeight: Int,
         preloadedClient: YouTubeClient?,
         preloadedResponse: PlayerResponse?,
+        skipClients: Set<String> = emptySet(),
     ): VideoStreamInfo? {
         val clients = listOf(
             YouTubeClient.VISIONOS,
             YouTubeClient.VISIONOS_1_04,
             YouTubeClient.IOS,
             YouTubeClient.ANDROID_VR_NO_AUTH,
-        )
+        ).filterNot { it.clientName in skipClients }.ifEmpty {
+            listOf(YouTubeClient.ANDROID_VR_NO_AUTH, YouTubeClient.IOS)
+        }
         for (client in clients) {
             val response = if (client === preloadedClient && preloadedResponse != null) {
                 preloadedResponse
@@ -1231,6 +1240,7 @@ object YTPlayerUtils {
                         currentHeight = chosenHeight,
                         variants = variants,
                         audioStreamUrl = companionAudioUrl,
+                        clientName = client.clientName,
                     )
                 }
             }

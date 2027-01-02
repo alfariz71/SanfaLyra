@@ -18,10 +18,17 @@ import com.dd3boh.outertune.recognition.RecognitionShortcut
 import com.dd3boh.outertune.ui.navigation.appDestinations
 import android.annotation.SuppressLint
 import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.PictureInPictureParams
+import android.app.RemoteAction
 import android.app.StatusBarManager
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.drawable.Icon as AndroidIcon
 import android.os.Build
 import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
@@ -30,7 +37,10 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
+import android.util.Rational
 import android.widget.Toast
+import androidx.core.content.ContextCompat
+import kotlin.math.roundToInt
 import androidx.media3.common.MediaItem
 import androidx.media3.session.LibraryResult
 import kotlinx.coroutines.CancellationException
@@ -241,6 +251,11 @@ import com.dd3boh.outertune.ui.menu.BottomSheetMenu
 import com.dd3boh.outertune.ui.menu.MenuState
 import com.dd3boh.outertune.ui.menu.rememberDontPlay
 import com.dd3boh.outertune.ui.player.BottomSheetPlayer
+import com.dd3boh.outertune.ui.player.InAppVideoPipOverlay
+import com.dd3boh.outertune.ui.player.LocalVideoSession
+import com.dd3boh.outertune.ui.player.SystemPipVideoOverlay
+import com.dd3boh.outertune.ui.player.VideoPlaybackEngine
+import com.dd3boh.outertune.ui.player.VideoSessionController
 import com.dd3boh.outertune.ui.screens.settings.SettingJumpHost
 import com.dd3boh.outertune.ui.screens.settings.SettingsFollowTheTurn
 import com.dd3boh.outertune.ui.screens.settings.fragments.LivingTuneDoor
@@ -518,10 +533,82 @@ private fun playFromWidget(
 
 /** How long the theme keeps its colour while the song shown is awaited, before it is called empty (ThemeSeed). */
 private const val NO_SONG_GRACE_MS = 2500L
+private const val ACTION_PIP_TOGGLE_PLAY = "com.dd3boh.outertune.action.PIP_TOGGLE_PLAY"
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     val MAIN_TAG = "MainOtActivity"
+
+    private var isInPipMode by mutableStateOf(false)
+    private var activeVideoSession: VideoSessionController? = null
+    private var activePlayerConnection: PlayerConnection? = null
+    private var pipReceiverRegistered = false
+
+    private val pipControlReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != ACTION_PIP_TOGGLE_PLAY) return
+            val conn = activePlayerConnection ?: return
+            activeVideoSession?.togglePlayback(conn)
+            updateSystemPipParams()
+        }
+    }
+
+    private fun buildPipParams(
+        session: VideoSessionController,
+        mainIsPlaying: Boolean,
+    ): PictureInPictureParams? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
+        val aspect = (session.streamInfo?.aspectRatio ?: (16f / 9f)).coerceIn(0.5f, 2.35f)
+        val widthUnit = (aspect * 1000f).roundToInt().coerceIn(500, 2350)
+        val playing = session.isPlayingNow(mainIsPlaying)
+        val toggleIntent = Intent(ACTION_PIP_TOGGLE_PLAY).setPackage(packageName)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val pending = PendingIntent.getBroadcast(this, 1001, toggleIntent, flags)
+        val actionIcon = AndroidIcon.createWithResource(
+            this,
+            if (playing) R.drawable.pause else R.drawable.play
+        )
+        val actionLabel = getString(if (playing) R.string.pause else R.string.play)
+        val builder = PictureInPictureParams.Builder()
+            .setAspectRatio(Rational(widthUnit, 1000))
+            .setActions(listOf(RemoteAction(actionIcon, actionLabel, actionLabel, pending)))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setAutoEnterEnabled(session.canAutoEnterSystemPip(mainIsPlaying))
+        }
+        return builder.build()
+    }
+
+    private fun updateSystemPipParams() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+        val session = activeVideoSession ?: return
+        val mainIsPlaying = activePlayerConnection?.isPlaying?.value == true
+        buildPipParams(session, mainIsPlaying)?.let { params ->
+            runCatching { setPictureInPictureParams(params) }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        isInPipMode = isInPictureInPictureMode
+        activeVideoSession?.inSystemPip = isInPictureInPictureMode
+        updateSystemPipParams()
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT in Build.VERSION_CODES.O until Build.VERSION_CODES.S &&
+            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        ) {
+            val session = activeVideoSession
+            val mainPlaying = activePlayerConnection?.isPlaying?.value == true
+            if (session != null && session.canAutoEnterSystemPip(mainPlaying) && !isInPipMode) {
+                buildPipParams(session, mainPlaying)?.let { params ->
+                    runCatching { enterPictureInPictureMode(params) }
+                }
+            }
+        }
+    }
 
     /** When the page shown last changed (SystemClock.uptimeMillis), by a tap on a tab or any other way: see tabTapGoes. */
     private var lastPageChangeAt = 0L
@@ -812,6 +899,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         Log.i(MAIN_TAG, "onDestroy() called. isFinishing = $isFinishing")
+        if (pipReceiverRegistered) {
+            runCatching { unregisterReceiver(pipControlReceiver) }
+            pipReceiverRegistered = false
+        }
+        activeVideoSession = null
+        activePlayerConnection = null
         if (isFinishing && !isChangingConfigurations) {
             com.dd3boh.outertune.social.SocialRepository.markOfflineIfIdle()
         }
@@ -853,6 +946,15 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("UnusedBoxWithConstraintsScope")
     @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalCoroutinesApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (!pipReceiverRegistered) {
+            ContextCompat.registerReceiver(
+                this,
+                pipControlReceiver,
+                IntentFilter(ACTION_PIP_TOGGLE_PLAY),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            pipReceiverRegistered = true
+        }
         // The window in the app's picked theme from the start (#213).
         WindowTheme.startTheme(this)?.let { setTheme(it) }
         super.onCreate(savedInstanceState)
@@ -1814,6 +1916,9 @@ class MainActivity : ComponentActivity() {
                     // The whole-screen Living blur tuner, open or not (LivingTuneDoor): Look and feel opens it and it is drawn
                     // below, over every screen, so that Settings changing panes as the phone turns does not close it.
                     val livingTune = rememberSaveable(saver = LivingTuneDoor.Saver) { LivingTuneDoor() }
+                    val videoSession = remember { VideoSessionController() }
+                    activeVideoSession = videoSession
+                    activePlayerConnection = playerConnection
 
                     CompositionLocalProvider(
                         LocalHapticFeedback provides haptic,
@@ -1823,6 +1928,7 @@ class MainActivity : ComponentActivity() {
                         LocalPlayerConnection provides playerConnection,
                         LocalPlayerAwareWindowInsets provides playerAwareWindowInsets,
                         LocalPlayerSheet provides playerBottomSheetState,
+                        LocalVideoSession provides videoSession,
                         // Computed: each is built when a screen first asks for it (see the
                         // fields). The lambdas keep their identity across recompositions, the
                         // Compose compiler remembers them, which a static local needs: one
@@ -2871,6 +2977,36 @@ class MainActivity : ComponentActivity() {
                                 derivedStateOf { navBackStackEntry?.destination?.route?.startsWith("chat/") == true }
                             }
                             if (oobeStatus >= OOBE_VERSION && !onSetupWizard && !onChatScreen) {
+                                playerConnection?.let { liveConn ->
+                                    VideoPlaybackEngine(
+                                        session = videoSession,
+                                        playerConnection = liveConn,
+                                    )
+                                    val livePlayEpoch by liveConn.externalPlayEpoch.collectAsState()
+                                    val liveMeta by liveConn.mediaMetadata.collectAsState()
+                                    val liveIsPlaying by liveConn.isPlaying.collectAsState()
+                                    var expandedYtEpoch by rememberSaveable { mutableLongStateOf(livePlayEpoch) }
+                                    LaunchedEffect(livePlayEpoch, liveMeta?.isYouTubeVideo) {
+                                        if (livePlayEpoch != expandedYtEpoch) {
+                                            expandedYtEpoch = livePlayEpoch
+                                            if (liveMeta?.isYouTubeVideo == true && !playerBottomSheetState.isExpanded) {
+                                                playerBottomSheetState.expandSoft()
+                                            }
+                                        }
+                                    }
+                                    LaunchedEffect(
+                                        videoSession.videoMode,
+                                        videoSession.videoAvailable,
+                                        videoSession.streamInfo,
+                                        videoSession.standalonePlaying,
+                                        liveIsPlaying,
+                                        videoSession.isAudioOnlyTrack,
+                                        videoSession.errorMessage,
+                                    ) {
+                                        updateSystemPipParams()
+                                    }
+                                }
+
                                 // In the song's colours at once, while the pages wait (pagesThemeColor).
                                 PlayerTheme(useDarkTheme, pureBlack, highContrastCompat, { themeColor }) {
                                     BottomSheetPlayer(
@@ -2890,8 +3026,20 @@ class MainActivity : ComponentActivity() {
                                 } else {
                                     navRail(if (LocalLayoutDirection.current == LayoutDirection.Rtl) Alignment.BottomEnd else Alignment.BottomStart)
                                 }
+
+                                val liveConnForPip = playerConnection
+                                if (videoSession.showInAppPip && !isInPipMode && liveConnForPip != null) {
+                                    InAppVideoPipOverlay(
+                                        session = videoSession,
+                                        playerConnection = liveConnForPip,
+                                        onExpand = { playerBottomSheetState.expandSoft() },
+                                    )
+                                }
                             }
                             bottomSheetMenu()
+                            if (isInPipMode && videoSession.isEngineActive) {
+                                SystemPipVideoOverlay(session = videoSession)
+                            }
 
                             // After the navigation bar, not before it. The bar is a sibling of the
                             // content box and is drawn after it, so an overlay inside that box ends

@@ -45,6 +45,7 @@ data class HomePage(
          * screen already draws that row in.
          */
         val itemsPerColumn: Int? = null,
+        val continuation: String? = null,
     ) {
         companion object {
             fun fromMusicCarouselShelfRenderer(renderer: MusicCarouselShelfRenderer): Section? {
